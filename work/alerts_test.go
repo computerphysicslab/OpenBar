@@ -95,7 +95,9 @@ func TestAlertWebhookAndChannels(t *testing.T) {
 	a := savedApp(t)
 	srv, calls := hookServer(t, a, http.StatusOK)
 	var desk []string
+	var sounds []int64
 	a.notifyDesktop = func(title, body string) { desk = append(desk, body) }
+	a.playAlertSound = func(al priceAlert) { sounds = append(sounds, al.ID) }
 	a.addAlert(priceAlert{Symbol: "ETHUSDT", Price: 100, Cond: "up", Once: true, Webhook: srv.URL,
 		Note: `{"ticker":"{{ticker}}","close":{{close}}}`})
 	a.addAlert(priceAlert{Symbol: "ETHUSDT", Price: 110, Cond: "up", Once: true, Webhook: srv.URL, Note: "buy {{ticker}}"})
@@ -114,10 +116,38 @@ func TestAlertWebhookAndChannels(t *testing.T) {
 	if len(desk) != 2 || !strings.HasSuffix(desk[1], "\nbuy ETHUSDT") || len(a.notices) != 2 {
 		t.Fatalf("the third told the chart or desktop: desktop %q, %d notices", desk, len(a.notices))
 	}
+	if len(sounds) != 3 {
+		t.Fatalf("sounded %d times, want once for each of the three fired alerts", len(sounds))
+	}
 	for _, al := range a.set.Alerts {
 		if al.WebhookErr != "" {
 			t.Fatalf("a webhook answered 200 kept an error: %+v", al)
 		}
+	}
+}
+
+// The alert sound is a setting: turning it off silences every channel
+// without touching toasts, desktop notifications or webhooks.
+func TestAlertSoundToggle(t *testing.T) {
+	a := savedApp(t)
+	sounds := 0
+	a.playAlertSound = func(priceAlert) { sounds++ }
+	a.addAlert(priceAlert{Symbol: "BTCUSDT", Price: 100, Cond: "cross"})
+	a.set.Chart.AlertSound = false
+	a.checkAlerts("BTCUSDT", 101)
+	a.checkAlerts("BTCUSDT", 99)
+	if sounds != 0 {
+		t.Fatalf("sounded %d times with the setting off", sounds)
+	}
+	a.set.Chart.AlertSound = true
+	a.set.Alerts[0].TriggeredAt = 0 // the one-minute cooldown is by design
+	a.checkAlerts("BTCUSDT", 103)
+	if sounds != 1 {
+		t.Fatalf("sounded %d times with the setting on, want 1", sounds)
+	}
+	a.save()
+	if !loadSettings(a.file).Chart.AlertSound {
+		t.Fatal("the alert sound setting did not survive a save")
 	}
 }
 

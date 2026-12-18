@@ -332,13 +332,14 @@ type application struct {
 	// What leaves the window, main.go's: a desktop notification, text and
 	// a PNG put on the clipboard, and files saved where the user picks, name
 	// suggested ("" when canceled). The tests keep them in.
-	notifyDesktop func(title, body string)
-	copyText      func(text string)
-	copyImage     func(png []byte) error
-	saveImage     func(name string, png []byte) (string, error)
-	saveCSV       func(name string, data []byte) (string, error)
-	saveXLSX      func(name string, data []byte) (string, error)
-	syncer        syncer
+	notifyDesktop  func(title, body string)
+	playAlertSound func(priceAlert)
+	copyText       func(text string)
+	copyImage      func(png []byte) error
+	saveImage      func(name string, png []byte) (string, error)
+	saveCSV        func(name string, data []byte) (string, error)
+	saveXLSX       func(name string, data []byte) (string, error)
+	syncer         syncer
 }
 
 func newApplication(set settings, file string, bin market.Binance, post func(func())) *application {
@@ -372,6 +373,7 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 		indAlertSeries:   map[int64]*series{},
 		webhookHTTP:      &http.Client{Timeout: 15 * time.Second},
 		notifyDesktop:    func(string, string) {},
+		playAlertSound:   func(priceAlert) {},
 		toggleFullscreen: func() {},
 		copyText:         func(string) {},
 		copyImage:        func([]byte) error { return errors.New("no clipboard") },

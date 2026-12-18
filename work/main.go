@@ -4,12 +4,14 @@
 package main
 
 import (
+	"math"
 	"net/http"
 	"os"
 	"time"
 	_ "time/tzdata" // the zones the settings offer, on machines without Go
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/audio"
 	_ "github.com/egoist/mygo/locales/zh-Hans" // MyGo's own controls and menus in Chinese
 	_ "github.com/egoist/mygo/locales/zh-Hant"
 	"github.com/egoist/mygo/ui"
@@ -43,6 +45,19 @@ func main() {
 	a.notifyDesktop = func(title, body string) {
 		mygo.NewNotification(mygo.NotificationOptions{Title: title, Body: body}).Show()
 	}
+	// A short generated tone, so no sound asset or license is needed. MyGo's
+	// audio plays through PulseAudio with an ALSA fallback on Linux. The
+	// envelope fades the ends to keep the beep from clicking.
+	rate := 44100
+	rateF := float64(rate)
+	dur := int(rateF * 0.14)
+	samples := make([]float32, dur)
+	for i := range samples {
+		env := min(1.0, float64(i)/(rateF*0.008), float64(dur-i)/(rateF*0.02))
+		samples[i] = float32(0.3 * env * math.Sin(2*math.Pi*880*float64(i)/rateF))
+	}
+	beep := audio.NewSound(rate, 1, samples)
+	a.playAlertSound = func(priceAlert) { beep.Play().SetVolume(0.5) }
 	a.copyText = mygo.Clipboard.WriteText
 	a.copyImage = mygo.Clipboard.WriteImage
 	a.saveImage = func(name string, png []byte) (string, error) {

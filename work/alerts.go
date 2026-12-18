@@ -185,6 +185,12 @@ func (a *application) fireAlert(al priceAlert, close float64, barT int64, script
 		}
 		a.notify(toast, "")
 	}
+	// One hook for price, indicator and liquidation alerts: the OS
+	// notification's own sound is not reliable (silenced, or off with
+	// NoDesktop).
+	if a.set.Chart.AlertSound && a.playAlertSound != nil {
+		a.playAlertSound(al)
+	}
 	if !al.NoDesktop {
 		body := text
 		if msg != "" {

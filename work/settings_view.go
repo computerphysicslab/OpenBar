@@ -489,6 +489,9 @@ func (a *application) chartPage(t *ui.Theme, k palette) {
 	margin("底部", &st.BottomMargin, 60, "%")
 	margin("右侧", &st.RightBars, 200, "根K线")
 	a.checkRow(&st.LockEdges, "拖动和缩放不越过首尾K线", nil)
+
+	section(t, "警报")
+	a.checkRow(&st.AlertSound, "警报声音", nil)
 }
 
 // scalesPage is the price and time axes: how they scale, what they label,

@@ -47,7 +47,10 @@ type style struct {
 	LastPrice string // "" label and line, "value", "line", "none"
 	IndValues bool   // the indicators' newest values on the axes
 	Countdown bool
-	HighLow   bool // the highest and lowest prices in sight, labeled on the price axis
+	// AlertSound plays a short tone when an alert fires. Saved explicitly,
+	// without omitempty: false must survive a reload over the true default.
+	AlertSound bool `json:"alertSound"`
+	HighLow    bool // the highest and lowest prices in sight, labeled on the price axis
 	// HighLowMarks labels them beside their bars, at the tips of the wicks,
 	// as TradingView and 同花顺 do.
 	HighLowMarks bool
@@ -111,7 +114,7 @@ func defaultStyle() style {
 	return style{
 		Body: true, Borders: true, Wick: true, Volume: true, Precision: -1,
 		Title: true, Values: true, Change: true, VolumeValue: true, Logo: true, IndTitles: true, IndInputs: true,
-		NoOverlap: true, IndValues: true, Countdown: true, HighLowMarks: true, Weekday: true, DateFormat: "2006-01-02",
+		NoOverlap: true, IndValues: true, Countdown: true, AlertSound: true, HighLowMarks: true, Weekday: true, DateFormat: "2006-01-02",
 		VertGrid: true, HorzGrid: true, BreakWidth: 1, TextSize: 12, TopMargin: 8, BottomMargin: 22, RightBars: 6,
 		WatchH: 220, WatchW: watchW, WatchDetail: true, WatchDetailH: 212,
 	}
