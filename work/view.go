@@ -155,6 +155,7 @@ func (a *application) render() {
 	})
 	ui.DynamicOn(drawingKeys.Get, func([8]bool) { a.drawingShortcuts() })
 	a.zoomShortcuts()
+	a.fullscreenShortcuts()
 	a.navShortcuts()
 	english := modelValue(a, lang.English)
 	region := func(build func(*ui.Theme, palette)) {
@@ -396,6 +397,13 @@ func (a *application) zoomShortcuts() {
 	}{{ui.Cmd, ui.KeyEqual, 1}, {ui.Cmd | ui.Shift, ui.KeyEqual, 1}, {ui.Cmd, ui.KeyMinus, -1}, {ui.Cmd, ui.Key0, 0}} {
 		ui.Shortcut(s.mods, s.key, func() { a.zoom(s.dir) })
 	}
+}
+
+// fullscreenShortcuts works on every platform: MyGo installs a native menu
+// only on macOS, so the role item (Ctrl+Cmd+F there) is not a shortcut Linux
+// or Windows users can reach.
+func (a *application) fullscreenShortcuts() {
+	ui.Shortcut(0, ui.KeyF11, func() { a.toggleFullscreen() })
 }
 
 // lastPrice is the chart's market's last price, the price its move counts

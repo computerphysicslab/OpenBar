@@ -123,6 +123,12 @@ func main() {
 			Content:              ui.View(a.render),
 		})
 		win.OnClosed(a.shutdown)
+		// F11 and the 工具 menu toggle the real window; the callbacks keep
+		// the in-canvas control in step when the OS changes the state (e.g.
+		// the compositor's own full-screen shortcut).
+		a.toggleFullscreen = func() { win.ToggleFullScreen() }
+		win.OnEnterFullScreen(func() { a.post(func() { a.fullscreen = true }) })
+		win.OnLeaveFullScreen(func() { a.post(func() { a.fullscreen = false }) })
 		a.start()
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -323,6 +323,12 @@ type application struct {
 	autoScrollTop     bool            // scroll the auto-trade dialog body back to the top on the next build (e.g. after adding a strategy)
 	tradeNotifyOn     bool
 
+	// The OS window's full screen state, driven by main.go's callbacks and
+	// toggled by F11 or the 工具 menu. The native menu only exists on macOS,
+	// so the in-canvas control is what Linux and Windows users see.
+	fullscreen       bool
+	toggleFullscreen func()
+
 	// What leaves the window, main.go's: a desktop notification, text and
 	// a PNG put on the clipboard, and files saved where the user picks, name
 	// suggested ("" when canceled). The tests keep them in.
@@ -350,29 +356,30 @@ func newApplication(set settings, file string, bin market.Binance, post func(fun
 			fetch: func(ctx context.Context) ([]byte, error) { return market.USList(ctx, bin.HTTP) }},
 		nse: stockDir{file: "nse-symbols.csv", parse: market.ParseNSEList,
 			fetch: func(ctx context.Context) ([]byte, error) { return market.NSEList(ctx, bin.HTTP) }},
-		bqFetch:        func(ctx context.Context) ([]byte, error) { return market.BiquoteList(ctx, bin.HTTP) },
-		spawn:          func(f func()) { go f() },
-		infos:          map[string]market.Symbol{},
-		quotes:         map[string]market.Ticker{},
-		ptTimes:        map[string]*string{},
-		feeds:          map[string]*sharedFeed{},
-		nextID:         maxDrawingID(set.Drawings),
-		alertID:        maxAlertID(set.Alerts),
-		noteID:         maxNoteID(set.Notes),
-		alertPrev:      map[string]float64{},
-		liqs:           map[string]*liqFeed{},
-		indAlertPrev:   map[int64]float64{},
-		indAlertSeen:   map[int64]bool{},
-		indAlertSeries: map[int64]*series{},
-		webhookHTTP:    &http.Client{Timeout: 15 * time.Second},
-		notifyDesktop:  func(string, string) {},
-		copyText:       func(string) {},
-		copyImage:      func([]byte) error { return errors.New("no clipboard") },
-		saveImage:      func(string, []byte) (string, error) { return "", nil },
-		saveCSV:        func(string, []byte) (string, error) { return "", nil },
-		saveXLSX:       func(string, []byte) (string, error) { return "", nil },
-		icons:          newIcons("", bin.Icons, bin.Icon),
-		lang:           ownLanguage(),
+		bqFetch:          func(ctx context.Context) ([]byte, error) { return market.BiquoteList(ctx, bin.HTTP) },
+		spawn:            func(f func()) { go f() },
+		infos:            map[string]market.Symbol{},
+		quotes:           map[string]market.Ticker{},
+		ptTimes:          map[string]*string{},
+		feeds:            map[string]*sharedFeed{},
+		nextID:           maxDrawingID(set.Drawings),
+		alertID:          maxAlertID(set.Alerts),
+		noteID:           maxNoteID(set.Notes),
+		alertPrev:        map[string]float64{},
+		liqs:             map[string]*liqFeed{},
+		indAlertPrev:     map[int64]float64{},
+		indAlertSeen:     map[int64]bool{},
+		indAlertSeries:   map[int64]*series{},
+		webhookHTTP:      &http.Client{Timeout: 15 * time.Second},
+		notifyDesktop:    func(string, string) {},
+		toggleFullscreen: func() {},
+		copyText:         func(string) {},
+		copyImage:        func([]byte) error { return errors.New("no clipboard") },
+		saveImage:        func(string, []byte) (string, error) { return "", nil },
+		saveCSV:          func(string, []byte) (string, error) { return "", nil },
+		saveXLSX:         func(string, []byte) (string, error) { return "", nil },
+		icons:            newIcons("", bin.Icons, bin.Icon),
+		lang:             ownLanguage(),
 	}
 	// Read the clients at call time: tests and proxies can replace them after
 	// the application is built.
