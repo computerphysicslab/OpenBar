@@ -329,6 +329,14 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 			a.drag, a.pressX, a.pressY, a.dragged = dragCreate, ev.X, ev.Y, false
 			return true
 		}
+		// An alert's dashed line is taken before a drawing under it: the
+		// pointer is at its price, and dragging it changes only that price.
+		if id := a.hitAlert(m, ev.X, ev.Y); id != 0 {
+			a.sel = 0
+			a.alertDragID, a.pressX, a.pressY = id, ev.X, ev.Y
+			a.drag = dragAlert
+			return true
+		}
 		d, h := a.hitDrawing(m, ev.X, ev.Y)
 		fresh := d != nil && d.ID == a.justDrawn
 		a.justDrawn = 0
@@ -374,6 +382,12 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 				return true
 			}
 			a.dragTo(m, ev.X, ev.Y, magnet, shift)
+		case a.drag == dragAlert:
+			if ev.Button != 0 {
+				a.endAlertDrag()
+				return true
+			}
+			a.moveAlert(a.alertDragID, m, ev.X, ev.Y, magnet)
 		default:
 			return false
 		}
@@ -391,6 +405,8 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 			}
 		case a.drag == dragDrawing:
 			a.endDrag()
+		case a.drag == dragAlert:
+			a.endAlertDrag()
 		default:
 			return false
 		}

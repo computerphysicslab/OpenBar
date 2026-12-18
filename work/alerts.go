@@ -1369,6 +1369,57 @@ func (a *application) alertLevels(plot ui.Rect, y func(float64) float32) (out []
 	return out
 }
 
+// hitAlert is the ID of the active price alert whose dashed line passes
+// within hitTolerance of y, 0 if none. Only the alerts drawn as price lines
+// can be taken: indicator and liquidation alerts have no line to grab.
+func (a *application) hitAlert(m mapper, x, y float32) int64 {
+	for _, al := range a.set.Alerts {
+		if !al.Active || al.IndKind != "" || al.Cond == "liq" || al.Symbol != a.symbol {
+			continue
+		}
+		yy := m.y(al.Price)
+		if yy < 0 || yy > m.h || math.Abs(float64(y-yy)) > hitTolerance {
+			continue
+		}
+		return al.ID
+	}
+	return 0
+}
+
+// alert finds an alert by ID.
+func (a *application) alert(id int64) *priceAlert {
+	for i := range a.set.Alerts {
+		if a.set.Alerts[i].ID == id {
+			return &a.set.Alerts[i]
+		}
+	}
+	return nil
+}
+
+// moveAlert puts the alert at the price under the pointer. As with a
+// drawing's anchor, the magnet can take it to a nearby OHLC level. It
+// never calls checkAlerts: dragging a level must not fire it.
+func (a *application) moveAlert(id int64, m mapper, x, y float32, magnet bool) {
+	al := a.alert(id)
+	if al == nil {
+		a.drag, a.alertDragID = dragNone, 0
+		return
+	}
+	price := a.roundPrice(al.Symbol, m.snap(x, y, magnet).P)
+	for i := range a.set.Alerts {
+		if a.set.Alerts[i].ID == id {
+			a.set.Alerts[i].Price = price
+			break
+		}
+	}
+	a.cell.repaintData()
+}
+
+func (a *application) endAlertDrag() {
+	a.drag, a.alertDragID = dragNone, 0
+	a.save()
+}
+
 // alertInk is the text on an alert's amber label: dark, which white on
 // the light theme's amber is too faint against (2.2:1).
 var alertInk = mygostyle.Hex("#131722")

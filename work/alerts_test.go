@@ -3,11 +3,14 @@ package main
 import (
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"candle/lang"
 	"candle/pine"
@@ -296,5 +299,57 @@ func TestAlertsDialogEnglish(t *testing.T) {
 		if han(s) {
 			t.Errorf("Chinese: %q", s)
 		}
+	}
+}
+
+// A price alert's dashed line is grabbed with the pointer and moves to the
+// price under it. Dragging a level must not fire it, pan the chart or
+// change any other alert.
+func TestDragAlertPrice(t *testing.T) {
+	a := savedApp(t)
+	a.set.Magnet = false
+	price := a.bars[500].C
+	a.set.Alerts = []priceAlert{{ID: 7, Symbol: a.symbol, Price: price, Cond: "cross", Active: true}}
+	a.alertID = 7
+	tt := newTester(a, true)
+	m := a.mapper()
+	x, y := float32(300), m.y(price)
+	if y < 0 || y > m.h {
+		t.Fatalf("alert line at y=%g outside the %g-high plot", y, m.h)
+	}
+	offset := a.view.offset
+	a.notices = nil
+
+	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1})
+	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerPress, X: x, Y: y, Button: 0, Clicks: 1})
+	if a.drag != dragAlert || a.alertDragID != 7 {
+		t.Fatalf("press did not take the alert: drag=%d id=%d", a.drag, a.alertDragID)
+	}
+	dy := float32(40)
+	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y + dy, Button: 0})
+	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerRelease, X: x, Y: y + dy, Button: 0})
+
+	// The mapper is rebuilt each frame; compare against the scale now laid
+	// out, as the drag itself did.
+	now := a.mapper()
+	want := a.roundPrice(a.symbol, now.sc.at(y+dy, now.ax))
+	if got := a.set.Alerts[0].Price; math.Abs(got-want) > 0.01 {
+		t.Fatalf("alert price = %g, want %g", got, want)
+	}
+	if a.drag != dragNone || a.alertDragID != 0 {
+		t.Fatalf("drag left state: %d, %d", a.drag, a.alertDragID)
+	}
+	if a.view.offset != offset || len(a.notices) != 0 {
+		t.Fatalf("drag panned the chart or fired the alert: offset %g -> %g, notices %v", offset, a.view.offset, a.notices)
+	}
+	if got := loadSettings(a.file).Alerts; len(got) != 1 || math.Abs(got[0].Price-want) > 0.01 {
+		t.Fatalf("moved alert was not saved: %+v", got)
+	}
+
+	// A press away from the line leaves it alone.
+	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerPress, X: x, Y: y + 40, Button: 0, Clicks: 1})
+	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerRelease, X: x, Y: y + 40, Button: 0})
+	if math.Abs(a.set.Alerts[0].Price-want) > 0.01 || a.drag == dragAlert {
+		t.Fatal("a press off the alert moved or took it")
 	}
 }

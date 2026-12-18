@@ -35,6 +35,7 @@ const (
 	dragAxis     // the price axis
 	dragCreate   // a drawing being drawn
 	dragDrawing  // a drawing, or one of its points
+	dragAlert    // a price alert's dashed line
 	dragSep      // the line above an indicator's pane
 	dragPaneAxis // an indicator's pane's price axis
 	dragMeasure  // the measure being stretched

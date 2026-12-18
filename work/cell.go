@@ -62,6 +62,7 @@ type cell struct {
 	sel            int64
 	handle         int   // the grip being dragged, -1 for the whole drawing
 	justDrawn      int64 // the drawing the last click finished, till the next press
+	alertDragID    int64 // the price alert being dragged, 0 for none
 	pressX, pressY float32
 	dragged        bool
 	orig           []point
