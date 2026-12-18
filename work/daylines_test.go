@@ -173,6 +173,11 @@ func TestDayLineSettings(t *testing.T) {
 	click(t, tt, "1 像素")
 	click(t, tt, "3 像素")
 	click(t, tt, "坐标")
+	// The 一天的起点 row sits near the bottom of the scrollable settings
+	// page. Linux's CJK font metrics push it under the sticky footer with
+	// the 确认 button, so scroll it into view as a user would before
+	// clicking the drop-down (the Tester does not scroll on Click).
+	tt.Scroll(testPoint(700, 500), 0, 600)
 	click(t, tt, "图表时区 0 点")
 	click(t, tt, "UTC 0 点（图表时间 08:00，币安日线开盘）")
 	click(t, tt, "确认")
