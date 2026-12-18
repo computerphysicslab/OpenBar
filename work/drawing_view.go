@@ -344,6 +344,19 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 			a.sel = 0
 			return false
 		}
+		// Ctrl+press takes a copy and drags it, leaving the original where
+		// it is, as TradingView does. On macOS Ctrl is distinct from Cmd,
+		// which still inverts the magnet.
+		if ev.Mods&ui.Ctrl != 0 {
+			clone := cloneDrawing(*d)
+			clone.ID, clone.Locked = a.newID(), false
+			before := cloneDrawings(a.set.Drawings[a.symbol])
+			a.setDrawings(append(a.set.Drawings[a.symbol], clone))
+			a.sel = clone.ID
+			a.drag, a.handle, a.pressX, a.pressY = dragDrawing, h, ev.X, ev.Y
+			a.orig, a.dragBefore = slices.Clone(clone.Pts), before
+			return true
+		}
 		a.sel = d.ID
 		// Its settings, as TradingView opens them; not for the press that
 		// comes on the click that just drew it, to drag it.
