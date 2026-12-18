@@ -106,7 +106,7 @@ OpenBar combines **10 global asset classes** in one instant symbol search (<kbd>
 - **Measure ruler & Object Tree**: Click the left-rail ruler or hold <kbd>Shift</kbd>+click/drag in cursor mode to measure price delta, bar count, duration, and cumulative volume transiently. Left rail adds Stay in Drawing Mode, Lock All Drawings, and **Object Tree** (<kbd>Alt+O</kbd> or context menu) to manage indicators, drawings, and alerts in one dialog.
 
 ### 5. Background Desktop Price Alerts & 41 Multi-Chart Layouts
-- **Desktop price alerts**: Add alerts via price-axis hover `⊕`, chart right-click, L2 order book price click, or <kbd>Alt+A</kbd>. Draws amber dashed lines and bell price tags on the chart, monitors alerted symbols in the background even when switched away, and fires native OS desktop notifications.
+- **Desktop price alerts**: Add alerts via price-axis hover `⊕`, chart right-click, L2 order book price click, or <kbd>Alt+A</kbd>. Draws amber dashed lines and bell price tags on the chart, monitors alerted symbols in the background even when switched away, and fires native OS desktop notifications. A short generated tone also plays on every fire (toggle in **Settings › Chart › Alerts**; it still sounds when desktop notifications are off).
 - **41 multi-chart layouts**: All 41 TradingView grid templates (2 to 8 panes) with draggable splitters, single-pane maximize, crosshair/time/symbol/interval sync, shared feeds for duplicate panes, and named saved layouts.
 
 ### 6. Bar Replay with Paper Trading, Chart Notes & Local AI/Agent HTTP API

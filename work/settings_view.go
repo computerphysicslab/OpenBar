@@ -492,6 +492,7 @@ func (a *application) chartPage(t *ui.Theme, k palette) {
 
 	section(t, "警报")
 	a.checkRow(&st.AlertSound, "警报声音", nil)
+	sectionNote(t, "警报触发时播放短提示音，即使关闭桌面通知也会播放。")
 }
 
 // scalesPage is the price and time axes: how they scale, what they label,

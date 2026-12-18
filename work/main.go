@@ -4,9 +4,9 @@
 package main
 
 import (
-	"math"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 	_ "time/tzdata" // the zones the settings offer, on machines without Go
 
@@ -46,18 +46,19 @@ func main() {
 		mygo.NewNotification(mygo.NotificationOptions{Title: title, Body: body}).Show()
 	}
 	// A short generated tone, so no sound asset or license is needed. MyGo's
-	// audio plays through PulseAudio with an ALSA fallback on Linux. The
-	// envelope fades the ends to keep the beep from clicking.
+	// audio plays through PulseAudio with an ALSA fallback on Linux. Set the
+	// gain before Play: the ramp starts then, not after the first loud frame.
 	rate := 44100
-	rateF := float64(rate)
-	dur := int(rateF * 0.14)
-	samples := make([]float32, dur)
-	for i := range samples {
-		env := min(1.0, float64(i)/(rateF*0.008), float64(dur-i)/(rateF*0.02))
-		samples[i] = float32(0.3 * env * math.Sin(2*math.Pi*880*float64(i)/rateF))
+	beep := audio.NewSound(rate, 1, alertToneSamples(rate, 0.14))
+	var audioErrOnce sync.Once
+	a.playAlertSound = func(priceAlert) {
+		beep.NewPlayer().SetVolume(0.5).Play()
+		audioErrOnce.Do(func() {
+			if err := audio.Err(); err != nil {
+				a.post(func() { a.notify(lang.F("警报声音不可用：%s", err), "") })
+			}
+		})
 	}
-	beep := audio.NewSound(rate, 1, samples)
-	a.playAlertSound = func(priceAlert) { beep.Play().SetVolume(0.5) }
 	a.copyText = mygo.Clipboard.WriteText
 	a.copyImage = mygo.Clipboard.WriteImage
 	a.saveImage = func(name string, png []byte) (string, error) {
