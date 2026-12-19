@@ -595,7 +595,7 @@ type paneScale struct {
 // drawPane draws ind in pane r: its bars, levels and lines, and on the price
 // axis beside it a scale fitted to the values in sight and the levels, or
 // as scaled by hand, and the newest values.
-func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(int) float32, from, to int, k palette, bw, px float32, mid func(float32) float32) paneScale {
+func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(int) float32, from, to int, k palette, bw, px float32, mid func(float32) float32, retained bool) paneScale {
 	st := &a.set.Chart
 	kind, _ := kindOf(ind.Kind)
 	ax := axis{h: r.H, top: 0.1, bottom: 0.92}
@@ -688,7 +688,9 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 	p.Clip(r, 0, func() {
 		a.drawBehind(p, r, pm, k, paneID)
 		a.drawDrawings(p, r, pm, k, paneID)
-		a.drawDrawingInteraction(p, r, pm, k, 0, 0, false, paneID)
+		if !retained { // the retained overlay paints the interaction
+			a.drawDrawingInteraction(p, r, pm, k, 0, 0, false, paneID)
+		}
 	})
 	if s == nil {
 		return paneScale{pv, kind, sc, ax, ind.precision(kind)}

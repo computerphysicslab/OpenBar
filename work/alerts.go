@@ -669,6 +669,67 @@ func (a *application) openAlerts(price float64) {
 		noToast: f.noToast, noDesktop: f.noDesktop, hook: f.hook, webhook: f.webhook}
 }
 
+// openAlertTarget opens the alert form with target, to add or edit an
+// alert on an indicator criterion (plot/cond/call), preselecting it.
+func (a *application) openAlertTarget(target string) {
+	defer a.publishUI()
+	f := a.af
+	a.alertsOpen = true
+	a.af = alertForm{symbol: a.symbol, target: target, cond: cmp.Or(f.cond, "cross"), repeat: f.repeat, focus: true,
+		noToast: f.noToast, noDesktop: f.noDesktop, hook: f.hook, webhook: f.webhook}
+	a.pickAlertTarget(target)
+}
+
+// paneAlertTarget is the alert target for a pointer over an indicator
+// pane: the plot of that pane's indicator nearest the pointer, as
+// "plot:<id>:<item>", so the alert form opens with the criterion under
+// the cursor. It returns "" when no pane or indicator target applies.
+func (a *application) paneAlertTarget(hx, hy float32) string {
+	lx := hx - a.plotOffset()
+	if lx < 0 || lx >= a.plotW {
+		return ""
+	}
+	pn, ok := a.paneAt(hy)
+	if !ok {
+		return ""
+	}
+	pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
+	m, py, ok := a.mapperForPane(pane)
+	if !ok || hy < py || hy > py+m.h {
+		return ""
+	}
+	ind := &a.indicators[pn.idx]
+	kind, ok := kindOf(ind.Kind)
+	if !ok || kind.broken != "" || kind.key == "vpvr" {
+		return ""
+	}
+	s := a.seriesFor(ind)
+	best, bestJ := 1e9, -1
+	for j := range kind.plots {
+		if kind.plots[j].hidden || len(s.out) <= j || len(s.out[j]) == 0 {
+			continue
+		}
+		for i := range s.out[j] {
+			if i >= len(m.bars) {
+				break
+			}
+			d := math.Abs(float64(m.y(s.out[j][i]) - (hy - py)))
+			if d < best {
+				best, bestJ = d, j
+			}
+		}
+	}
+	if bestJ >= 0 {
+		return fmt.Sprintf("plot:%d:%d", ind.ID, bestJ)
+	}
+	if kind.script != nil {
+		for j := range kind.script.Alerts {
+			return fmt.Sprintf("cond:%d:%d", ind.ID, j)
+		}
+	}
+	return ""
+}
+
 // editAlert opens the alerts with al in the form, to change.
 func (a *application) editAlert(al priceAlert) {
 	defer a.publishUI()

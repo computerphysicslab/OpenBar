@@ -916,16 +916,19 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		ContextMenu(func(m *ui.Menu) {
 			a.on(cl, func() {
 				price := math.NaN()
-				a.menuDrawing = 0
+				paneTarget := ""
 				if hx >= 0 && hy >= 0 && hx < a.plotW && hy < a.plotH && a.shown.hi > a.shown.lo {
 					price = a.roundPrice(a.symbol, a.shown.at(hy, a.axis))
+					a.menuDrawing = 0
 					if a.tool == "" && a.creating == nil {
 						if d, _ := a.hitDrawing(a.mapper(), hx, hy); d != nil {
 							a.menuDrawing, a.sel = d.ID, d.ID
 						}
 					}
+				} else if t := a.paneAlertTarget(hx, hy); t != "" {
+					paneTarget = t
 				}
-				a.chartMenu(m, price)
+				a.chartMenu(m, price, paneTarget)
 			})
 		}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
@@ -1240,7 +1243,7 @@ func cornerButton(k palette, text, tip string, on bool) ui.Element {
 // right-clicked on the candles, NaN elsewhere. The items have IDs, as
 // Chosen matches by place and label without one, and the rows before
 // them come and go with the price and the layout.
-func (a *application) chartMenu(m *ui.Menu, price float64) {
+func (a *application) chartMenu(m *ui.Menu, price float64, paneTarget string) {
 	st := &a.set.Chart
 	if d := a.drawingByID(a.menuDrawing); d != nil {
 		a.stackMenu(m, d.ID)
@@ -1257,7 +1260,11 @@ func (a *application) chartMenu(m *ui.Menu, price float64) {
 	m.Item(lang.T("对比品种…")).ID("compare").OnClick(func() {
 		a.openCompareSearch()
 	})
-	if !math.IsNaN(price) {
+	if paneTarget != "" {
+		m.Item(lang.T("添加警报")).ID("alert").OnClick(func() {
+			a.openAlertTarget(paneTarget)
+		})
+	} else if !math.IsNaN(price) {
 		m.Item(lang.F("在 %s 添加警报…", a.commaPrice(a.symbol, price))).ID("alert").OnClick(func() {
 			a.openAlerts(price)
 		})

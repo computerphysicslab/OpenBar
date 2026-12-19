@@ -651,8 +651,8 @@ func (a *application) installChartLayer(c *cell, state *chartRenderState) {
 				if a.creating != nil || len(a.set.Drawings[a.symbol]) > 0 {
 					plot := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y, W: m.w, H: m.h}
 					p.Clip(plot, 0, func() { dot = a.drawDrawingInteraction(p, plot, m, k, state.hx, state.hy, state.over, "") })
-					// Each indicator pane paints its own interaction with its
-					// own scale, clip and local pointer, over the base.
+					// Each indicator pane paints its own interaction with
+					// its own scale, clip and local pointer, over the base.
 					_, panes := a.layout(a.boxH - timeH)
 					for _, pn := range panes {
 						pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
@@ -662,8 +662,13 @@ func (a *application) installChartLayer(c *cell, state *chartRenderState) {
 						}
 						pr := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y + pn.y, W: a.plotW, H: pn.h}
 						hy := state.hy - py
-						over := state.over && hy >= 0 && hy < pn.h && state.hx-a.plotOffset() >= 0 && state.hx-a.plotOffset() < a.plotW
-						p.Clip(pr, 0, func() { a.drawDrawingInteraction(p, pr, pm, k, state.hx-a.plotOffset(), hy, over, pane) })
+						lx := state.hx - a.plotOffset()
+						over := state.over && hy >= 0 && hy < pn.h && lx >= 0 && lx < a.plotW
+						p.Clip(pr, 0, func() {
+							if in := a.drawDrawingInteraction(p, pr, pm, k, lx, hy, over, pane); in {
+								dot = true
+							}
+						})
 					}
 				}
 				a.drawCrosshair(p, r, k, state.hx, state.hy, state.over, &timer, state.overlay)
@@ -1054,7 +1059,7 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 	}
 	scales := make([]paneScale, len(panes))
 	for i, pn := range panes {
-		scales[i] = a.drawPane(p, ui.Rect{X: plot.X, Y: r.Y + pn.y, W: plot.W, H: pn.h}, &a.indicators[pn.idx], xAt, from, to, k, bw, px, mid)
+		scales[i] = a.drawPane(p, ui.Rect{X: plot.X, Y: r.Y + pn.y, W: plot.W, H: pn.h}, &a.indicators[pn.idx], xAt, from, to, k, bw, px, mid, retained)
 	}
 
 	return chartOverlay{panes, scales, dm, ref, d}

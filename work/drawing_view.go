@@ -555,6 +555,7 @@ func (a *application) dragTo(m mapper, x, y float32, magnet, shift bool) {
 			fixPosition(d)
 			a.publishUI()
 		}
+		a.cell.repaintData() // the base paints the segments, also in panes
 		return
 	}
 	bars := int(math.Round(float64((x - a.pressX) / m.v.spacing)))
@@ -562,6 +563,7 @@ func (a *application) dragTo(m mapper, x, y float32, magnet, shift bool) {
 	if d.Kind == "avwap" {
 		clampAVWAPAnchor(d, m.bars)
 	}
+	a.cell.repaintData() // the base paints the segments, also in panes
 }
 
 // endDrag ends a drag of a drawing: one step to undo, when it moved.
