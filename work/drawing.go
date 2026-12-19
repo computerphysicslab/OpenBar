@@ -1142,7 +1142,7 @@ func (a *application) drawDrawingLabels(p *ui.Painter, plot ui.Rect, m mapper, k
 				pr := pts[len(pts)-1].VWAP
 				if y := m.y(pr); y >= 0 && y <= plot.H {
 					y += plot.Y
-					p.Fill(ui.Rect{X: plot.X + plot.W, Y: y - 10, W: axisW, H: 20}, col, 2)
+					p.Fill(ui.Rect{X: a.axisX(plot), Y: y - 10, W: axisW, H: 20}, col, 2)
 					label(p, plot.X+plot.W+8, y, span(priceText(pr), size+0.5, onColor(col), 0), alignStart)
 				}
 			}
@@ -1156,7 +1156,7 @@ func (a *application) drawDrawingLabels(p *ui.Painter, plot ui.Rect, m mapper, k
 			if d.Kind != "vline" {
 				if y := m.y(pt.P); y >= 0 && y <= plot.H {
 					y += plot.Y
-					p.Fill(ui.Rect{X: plot.X + plot.W, Y: y - 10, W: axisW, H: 20}, col, 2)
+					p.Fill(ui.Rect{X: a.axisX(plot), Y: y - 10, W: axisW, H: 20}, col, 2)
 					label(p, plot.X+plot.W+8, y, span(priceText(pt.P), size+0.5, onColor(col), 0), alignStart)
 				}
 			}

@@ -925,6 +925,7 @@ var en = map[string]string{
 	"开高低收":            "Open, high, low, close",
 	"K线涨跌":            "Bar change",
 	"价格坐标":            "Price scale",
+	"价格轴位置":           "Price axis side",
 	"坐标模式":            "Scale mode",
 	"自动和对数按钮":         "Auto and log buttons",
 	"无重叠标签":           "No overlapping labels",

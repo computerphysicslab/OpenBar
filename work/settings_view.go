@@ -286,6 +286,8 @@ func (a *application) checkRow(on *bool, name string, controls func(), changed .
 	})
 }
 
+var axisSides = []option{{"", "右侧"}, {"left", "左侧"}}
+
 // dropdown is a drop-down of opts showing the one keyed cur; set takes what the
 // user picks.
 func (a *application) dropdown(key string, opts []option, cur string, set func(string)) ui.Element {
@@ -500,6 +502,7 @@ func (a *application) chartPage(t *ui.Theme, k palette) {
 func (a *application) scalesPage(t *ui.Theme, k palette) {
 	st := &a.set.Chart
 	section(t, "价格坐标")
+	row("价格轴位置", func() { a.dropdown("价格轴位置", axisSides, st.AxisSide, func(v string) { st.AxisSide = v }) })
 	row("坐标模式", func() { a.dropdown("坐标模式", scaleModes, st.Scale, func(v string) { st.Scale = v }) })
 	row("自动缩放", func() {
 		autoValue := ui.NewSignal(!st.HoldScale)

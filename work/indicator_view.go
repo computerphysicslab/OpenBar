@@ -205,7 +205,7 @@ func (a *application) paneDrops(k palette, panes []paneBox, dragging *ui.Signal[
 	for _, pn := range panes {
 		id := a.indicators[pn.idx].ID
 		kind, _ := kindOf(a.indicators[pn.idx].Kind)
-		drop := ui.Box().Key(fmt.Sprintf("pane-drop-%d", id)).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(pn.y), mygostyle.Height(pn.h), mygostyle.Left(0), mygostyle.Right(axisW)).
+		drop := ui.Box().Key(fmt.Sprintf("pane-drop-%d", id)).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(pn.y), mygostyle.Height(pn.h), a.plotLeftEdge(), a.plotRightEdge()).
 			Label(lang.F("放到 %s 的位置", kind.short))
 		drop.IgnoreInput(func() bool { return !dragging.Get() })
 		direction := ui.NewSignal(0)

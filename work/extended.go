@@ -124,7 +124,7 @@ func (a *application) drawExtended(p *ui.Painter, plot ui.Rect, axisX float32, y
 
 	w, _ := paintTextSize(p, 0, tag)
 	label(p, plot.X+plot.W-w-8, yy-9, tag, alignStart)
-	p.Fill(ui.Rect{X: plot.X + plot.W, Y: yy - 10, W: axisW, H: 20}, col, 2)
+	p.Fill(ui.Rect{X: a.axisX(plot), Y: yy - 10, W: axisW, H: 20}, col, 2)
 	label(p, axisX, yy, span(priceText(q.Price), size+0.5, onColor(col), 600), alignStart)
 }
 

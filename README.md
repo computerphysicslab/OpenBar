@@ -198,7 +198,7 @@ go run github.com/egoist/mygo/cmd/mygo@v0.11.1 build -skip-dmg
 | Area | Action / Shortcut | Result |
 |---|---|---|
 | **Chart navigation** | Drag / Scroll wheel | Pan time / Zoom anchored at cursor across all panes |
-| **Price scale** | Wheel or drag price axis / Double-click axis | Manual price scaling / Reset to auto scale |
+| **Price scale** | Wheel or drag price axis / Double-click axis | Manual price scaling / Reset to auto scale; move the axis to the left in Settings › Scales › Price axis side |
 | **Latest & intraday** | Double-click empty chart / Double-click daily bar column | Jump to latest bar / Open intraday chart (<kbd>PageUp</kbd>/<kbd>PageDown</kbd> changes day, wheel stitches up to 10 days) |
 | **Timeframes & date** | Keys <kbd>1</kbd>–<kbd>9</kbd> / <kbd>Alt+G</kbd> | Quick interval switcher; an interval the menu lacks (`6`, `90`, `2D`) joins it on Enter; digits starting with 0, 5+ digits or over 1440 open Symbol Search / Go to Date |
 | **UI zoom** | <kbd>⌘=</kbd> / <kbd>⌘-</kbd> / <kbd>⌘0</kbd> | Zoom interface in, out, or reset to 100% |

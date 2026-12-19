@@ -1274,7 +1274,7 @@ func (a *application) plusButton(k palette) func(float32, float32, bool) {
 	cl := a.cell
 	plot, hover, open := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	y := ui.NewSignal(float32(0))
-	b := ui.ButtonBase().Key("price-plus").Group().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Right(axisW+4), mygostyle.Top(0), ui.LivePose(func() mygostyle.Transform { return mygostyle.Transform{Y: y.Get()} }), mygostyle.Width(size), mygostyle.Height(size), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Radius(size/2), mygostyle.Cursor(mygostyle.CursorPointer), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.line), mygostyle.Background(func() mygostyle.Color {
+	b := ui.ButtonBase().Key("price-plus").Group().Style(mygostyle.Position(mygostyle.Absolute), a.axisRight(axisW+4), mygostyle.Top(0), ui.LivePose(func() mygostyle.Transform { return mygostyle.Transform{Y: y.Get()} }), mygostyle.Width(size), mygostyle.Height(size), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Radius(size/2), mygostyle.Cursor(mygostyle.CursorPointer), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.line), mygostyle.Background(func() mygostyle.Color {
 		if open.Get() {
 			return k.label
 		}

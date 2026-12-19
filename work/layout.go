@@ -524,13 +524,17 @@ func (a *application) cellFrame(k palette, i int, hovered *ui.Signal[bool]) {
 	top := func() float32 {
 		chart.Size().Get()
 		r := chart.Bounds()
-		at := ui.Rect{X: r.X + r.W - axisW - 30, Y: r.Y + 6, W: 24, H: 24}
+		mx := r.X + r.W - axisW - 30
+		if a.axisOnLeft() {
+			mx = r.X + axisW + 6
+		}
+		at := ui.Rect{X: mx, Y: r.Y + 6, W: 24, H: 24}
 		if f := favorites.Get(); meets(at, f) {
 			return f.Y + f.H + 6 - r.Y
 		}
 		return 6
 	}
-	b := ui.ButtonBase().Hidden(func() bool { return a.maxed < 0 && !hovered.Get() }).Key("maximize").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Right(axisW+6), mygostyle.Width(24), mygostyle.Height(24), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Radius(4), mygostyle.Cursor(mygostyle.CursorPointer)).Label(label).Tooltip(label)
+	b := ui.ButtonBase().Hidden(func() bool { return a.maxed < 0 && !hovered.Get() }).Key("maximize").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), a.axisRight(axisW+6), mygostyle.Width(24), mygostyle.Height(24), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Radius(4), mygostyle.Cursor(mygostyle.CursorPointer)).Label(label).Tooltip(label)
 	b.Style(mygostyle.Hover(mygostyle.Background(k.hover)))
 	b.Children(func() {
 		ui.Icon(icon).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(k.muted))

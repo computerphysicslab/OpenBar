@@ -50,7 +50,9 @@ type style struct {
 	// AlertSound plays a short tone when an alert fires. Saved explicitly,
 	// without omitempty: false must survive a reload over the true default.
 	AlertSound bool `json:"alertSound"`
-	HighLow    bool // the highest and lowest prices in sight, labeled on the price axis
+	// AxisSide puts the price axis on the left instead of the right.
+	AxisSide string `json:"axisSide,omitempty"`
+	HighLow  bool   // the highest and lowest prices in sight, labeled on the price axis
 	// HighLowMarks labels them beside their bars, at the tips of the wicks,
 	// as TradingView and 同花顺 do.
 	HighLowMarks bool
@@ -145,6 +147,9 @@ func (st *style) fix() {
 	}
 	if st.Precision < -1 || st.Precision > 10 {
 		st.Precision = -1
+	}
+	if st.AxisSide != "" && st.AxisSide != "left" {
+		st.AxisSide = ""
 	}
 	if st.DateFormat == "" {
 		st.DateFormat = d.DateFormat

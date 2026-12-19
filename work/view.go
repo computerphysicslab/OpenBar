@@ -123,6 +123,64 @@ func (a *application) publishUI() {
 	})
 }
 
+// Price-axis side helpers. The plot is always mapped from x=0..plotW; when
+// the axis moves left the whole plot is shifted right by axisW in the
+// chart's coordinates, so pointer events are made plot-local first.
+func (a *application) axisOnLeft() bool { return a.set.Chart.AxisSide == "left" }
+
+func (a *application) plotOffset() float32 {
+	if a.axisOnLeft() {
+		return axisW
+	}
+	return 0
+}
+
+func (a *application) onAxis(x float32) bool {
+	if a.axisOnLeft() {
+		return x < axisW
+	}
+	return x > a.plotW
+}
+
+// axisX is where the price axis's labels start, for a plot rect.
+func (a *application) axisX(plot ui.Rect) float32 {
+	if a.axisOnLeft() {
+		return plot.X - axisW
+	}
+	return plot.X + plot.W
+}
+
+// axisRectX is the left edge of the axis band in a chart rect.
+func (a *application) axisRectX(r ui.Rect) float32 {
+	if a.axisOnLeft() {
+		return r.X
+	}
+	return r.X + r.W - axisW
+}
+
+// plotLeftEdge and plotRightEdge span the plot, excluding the axis.
+func (a *application) plotLeftEdge() mygostyle.Attr {
+	if a.axisOnLeft() {
+		return mygostyle.Left(axisW)
+	}
+	return mygostyle.Left(0)
+}
+
+func (a *application) plotRightEdge() mygostyle.Attr {
+	if a.axisOnLeft() {
+		return mygostyle.Right(0)
+	}
+	return mygostyle.Right(axisW)
+}
+
+// axisRight puts an element beside the axis, with v as its gap.
+func (a *application) axisRight(v float32) mygostyle.Attr {
+	if a.axisOnLeft() {
+		return mygostyle.Left(v)
+	}
+	return mygostyle.Right(v)
+}
+
 func (a *application) render() {
 	c := ui.Current()
 	a.chartContext = c
@@ -727,9 +785,9 @@ func (a *application) chart(t *ui.Theme, k palette) {
 				cursor = mygostyle.CursorResizeRow
 			case a.drag == dragDrawing || a.drag == dragChart && math.Hypot(float64(hx-a.pressX), float64(hy-a.pressY)) > 3:
 				dot = true
-			case a.drag == dragAxis || a.drag == dragPaneAxis || (len(a.bars) > 0 && hx > a.plotW && hy < a.boxH-timeH):
+			case a.drag == dragAxis || a.drag == dragPaneAxis || (len(a.bars) > 0 && a.onAxis(hx) && hy < a.boxH-timeH):
 				cursor = mygostyle.CursorResizeNS
-			case len(a.bars) == 0 || hx > a.plotW:
+			case len(a.bars) == 0 || a.onAxis(hx):
 				cursor = mygostyle.CursorDefault
 			case a.tool == "" && a.creating == nil && over && hy < a.plotH && a.mapReady():
 				if d, h := a.hitDrawing(a.mapper(), hx, hy); h >= 0 {
@@ -805,7 +863,12 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		a.on(cl, func() {
 			a.glide = glide{}
 			was := a.view
-			a.chartZoom(p.X, p.Y, float64(p.Scale))
+			onAxis := a.onAxis(p.X)
+			px := p.X
+			if !onAxis {
+				px -= a.plotOffset()
+			}
+			a.chartZoom(px, p.Y, float64(p.Scale), onAxis)
 			viewChanged(was)
 			box.Repaint()
 		})
@@ -850,7 +913,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 				pointerDot(p, r.X+hx, r.Y+hy, k)
 			}
 		})
-	countdownAxis = ui.Box().Key("bar-countdown").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Bottom(0), mygostyle.Right(0), mygostyle.Width(axisW)).IgnoreInput(true)
+	countdownAxis = ui.Box().Key("bar-countdown").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Bottom(0), a.axisRight(0), mygostyle.Width(axisW)).IgnoreInput(true)
 	countdownAxis.Draw(func(p *ui.Painter, r ui.Rect) {
 		if timer.deadline == 0 {
 			return
@@ -872,7 +935,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		a.on(cl, func() {
 			switch {
 			case len(a.bars) == 0 && a.err != "":
-				overlay().Children(func() {
+				a.overlay().Children(func() {
 					ui.Text(lang.T("K 线没加载上")).Style(mygostyle.FontSize(15), mygostyle.FontWeight(600))
 					ui.Text(a.err).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted), mygostyle.MaxWidth(520), mygostyle.TextAlign(mygostyle.Center))
 					ui.Button(lang.T("重试")).OnClick(func() {
@@ -886,7 +949,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 				})
 			case len(a.bars) == 0:
 				base, _ := a.names(a.symbol)
-				overlay().Children(func() {
+				a.overlay().Children(func() {
 					ui.Text(lang.F("正在加载 %s …", base+a.after(a.symbol))).Style(mygostyle.FontSize(13), mygostyle.TextColor(t.TextMuted))
 				})
 			case a.view.offset < -1:
@@ -966,7 +1029,7 @@ func (a *application) noticeBar(t *ui.Theme, k palette) {
 	if len(a.notices) == 0 && a.saveErr == "" {
 		return
 	}
-	ui.Column().Key("notices").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(0), mygostyle.Right(axisW), mygostyle.Bottom(timeH+52), mygostyle.Align(mygostyle.Center), mygostyle.Gap(6)).PassThrough(true).Children(func() {
+	ui.Column().Key("notices").Style(mygostyle.Position(mygostyle.Absolute), a.plotLeftEdge(), a.plotRightEdge(), mygostyle.Bottom(timeH+52), mygostyle.Align(mygostyle.Center), mygostyle.Gap(6)).PassThrough(true).Children(func() {
 		if a.saveErr != "" {
 			ui.Row().Key("save-failed").Style(mygostyle.Height(34), mygostyle.Padding(0, 14), mygostyle.Align(mygostyle.Center), mygostyle.MaxWidth(640), mygostyle.Radius(6), mygostyle.Background(k.field), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.down), mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 4, Blur: 14, Spread: 0, Color: mygostyle.RGBA(0, 0, 0, 0.25)})).Children(func() {
 				ui.Text(lang.F("设置没存上，正在重试；现在关掉会丢掉刚才的改动：%s", a.saveErr)).Style(mygostyle.FontSize(12), mygostyle.SingleLine(true), mygostyle.MinWidth(0), mygostyle.Shrink(1))
@@ -996,12 +1059,12 @@ func (a *application) noticeBar(t *ui.Theme, k palette) {
 	}
 }
 
-func overlay() ui.Element {
-	return ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(axisW), mygostyle.Bottom(timeH), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(10))
+func (a *application) overlay() ui.Element {
+	return ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), a.plotLeftEdge(), a.plotRightEdge(), mygostyle.Bottom(timeH), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(10))
 }
 
 func (a *application) latestButton(k palette) {
-	b := ui.Row().Key("latest").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Right(axisW+14), mygostyle.Bottom(timeH+14), mygostyle.Height(28), mygostyle.Padding(0, 12, 0, 12), mygostyle.Gap(6), mygostyle.Align(mygostyle.Center), mygostyle.Radius(14), mygostyle.Cursor(mygostyle.CursorPointer)).Label(lang.T("回到最新"))
+	b := ui.Row().Key("latest").Style(mygostyle.Position(mygostyle.Absolute), a.axisRight(axisW+14), mygostyle.Bottom(timeH+14), mygostyle.Height(28), mygostyle.Padding(0, 12, 0, 12), mygostyle.Gap(6), mygostyle.Align(mygostyle.Center), mygostyle.Radius(14), mygostyle.Cursor(mygostyle.CursorPointer)).Label(lang.T("回到最新"))
 	b.Style(mygostyle.Background(k.label), mygostyle.Hover(mygostyle.Background(k.accent))).Children(func() {
 		ui.Text(lang.T("回到最新")).Style(mygostyle.FontSize(12), mygostyle.TextColor(k.onLabel))
 		ui.Icon(latestIcon).Style(mygostyle.Width(12), mygostyle.Height(12), mygostyle.TextColor(k.onLabel))
@@ -1024,7 +1087,7 @@ func (a *application) scaleButtons(k palette, near *ui.Signal[bool]) {
 		return
 	}
 	var auto, log ui.Element
-	buttons := ui.Row().Key("scale-buttons").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Right(3), mygostyle.Bottom((timeH-20)/2), mygostyle.Width(axisW-6), mygostyle.Height(20), mygostyle.Gap(2))
+	buttons := ui.Row().Key("scale-buttons").Style(mygostyle.Position(mygostyle.Absolute), a.axisRight(3), mygostyle.Bottom((timeH-20)/2), mygostyle.Width(axisW-6), mygostyle.Height(20), mygostyle.Gap(2))
 	buttons.Children(func() {
 		auto = cornerButton(k, "自动", "价格轴跟着 K 线自动缩放", !a.scale.manual)
 		log = cornerButton(k, "对数", "对数坐标", st.Scale == "log")
@@ -1075,7 +1138,7 @@ const (
 // otherwise.
 func (a *application) zoomBar(k palette, chart ui.Element, near *ui.Signal[bool]) {
 	cl := a.cell
-	left := func() float32 { return (chart.Size().Get().Width - axisW - zoomBarW) / 2 }
+	left := func() float32 { return (chart.Size().Get().Width-axisW-zoomBarW)/2 + a.plotOffset() }
 	var out, in, back, on, reset ui.Element
 	bar := ui.Row().Key("zoom-bar").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(left), mygostyle.Bottom(zoomBarB), mygostyle.Height(zoomChip), mygostyle.Gap(zoomGap), mygostyle.Align(mygostyle.Center)).PassThrough(true)
 	bar.Children(func() {
@@ -1257,9 +1320,10 @@ func (a *application) chartInput(ev ui.PointerEvent) bool {
 		return false
 	}
 	inMain := ev.Y < a.plotH
-	onAxis := ev.X > a.plotW
+	onAxis := a.onAxis(ev.X)
 	corner := onAxis && ev.Y >= a.boxH-timeH // under the price axes, the auto switch's
 	paneAxis := onAxis && !inMain && !corner
+	ev.X -= a.plotOffset() // the rest of the chart works in plot coordinates
 	// Picking the bar to replay from: a click anywhere over the bars.
 	if a.replay.picking && ev.Kind == ui.PointerPress && ev.Button == 0 && !onAxis && ev.Y < a.boxH-timeH {
 		a.cutAt(a.rawBarIndex(a.hoverBar(ev.X, ev.Y, true)))
@@ -1348,8 +1412,13 @@ func (a *application) chartInput(ev ui.PointerEvent) bool {
 func (a *application) chartScroll(ev ui.ScrollEvent, now time.Time) bool {
 	sideways := math.Abs(float64(ev.DX)) > math.Abs(float64(ev.DY))
 	f := math.Pow(zoomPerNotch, float64(-ev.DY/notch))
-	if ev.X > a.plotW || ev.Precise && !sideways {
-		return a.chartZoom(ev.X, ev.Y, f)
+	onAxis := a.onAxis(ev.X)
+	x := ev.X
+	if !onAxis {
+		x -= a.plotOffset()
+	}
+	if onAxis || ev.Precise && !sideways {
+		return a.chartZoom(x, ev.Y, f, onAxis)
 	}
 	bars, _ := a.displayBars()
 	if len(bars) == 0 || a.plotW <= 0 {
@@ -1360,23 +1429,23 @@ func (a *application) chartScroll(ev ui.ScrollEvent, now time.Time) bool {
 		a.view.pan(-ev.DX)
 		a.clampView(&a.view, a.plotW, len(bars))
 	case sideways:
-		a.wheel(1, ev.X, -ev.DX, now)
+		a.wheel(1, x, -ev.DX, now)
 	default:
-		a.wheel(f, ev.X, 0, now)
+		a.wheel(f, x, 0, now)
 	}
 	return true
 }
 
 // A pinch or precise scroll scales bar spacing under the pointer, or the
 // inverse price range when over a price axis.
-func (a *application) chartZoom(x, y float32, f float64) bool {
+func (a *application) chartZoom(x, y float32, f float64, onAxis bool) bool {
 	bars, _ := a.displayBars()
 	n := len(bars)
 	if n == 0 || a.plotW <= 0 {
 		return false
 	}
 	switch {
-	case x <= a.plotW:
+	case !onAxis && x <= a.plotW:
 		a.view.zoom(float32(f), x, a.plotW, n, a.widest())
 		a.clampView(&a.view, a.plotW, n)
 	case y < a.plotH:
