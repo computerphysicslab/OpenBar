@@ -21,7 +21,10 @@ func TestPaneDrawingUsesIndicatorScale(t *testing.T) {
 	}
 	pn := panes[0]
 	pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
-	m, paneY := a.mapperForPane(pane)
+	m, paneY, okPane := a.mapperForPane(pane)
+	if !okPane {
+		t.Fatal("pane not found")
+	}
 	value := m.sc.at(m.h/2, m.ax)
 	tol := math.Abs(m.sc.at(m.h/2+1, m.ax) - value)
 	x, y := float32(300), paneY+m.y(value)
@@ -51,7 +54,10 @@ func TestPaneDrawingHitAndDragStayInOrigin(t *testing.T) {
 	_, panes := a.layout(a.boxH - timeH)
 	pn := panes[0]
 	pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
-	m, paneY := a.mapperForPane(pane)
+	m, paneY, okPane := a.mapperForPane(pane)
+	if !okPane {
+		t.Fatal("pane not found")
+	}
 	value := m.sc.at(m.h/2, m.ax)
 	x, y := float32(300), paneY+m.y(value)
 

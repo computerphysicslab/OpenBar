@@ -161,55 +161,62 @@ func (a *application) toolsButton(t *ui.Theme, k palette) {
 			sepBefore            bool
 			do                   func()
 		}
-		items := []toolItem{
-			{key: "tool-orderbook", label: "盘口深度", shortcut: "Alt+D", icon: orderBookIcon, active: a.set.OrderBook, do: a.toggleOrderBook},
-			{key: "tool-gex", label: "期权 Gamma（GEX）", icon: gexIcon, active: a.set.GEX, do: a.toggleGEX},
-			{key: "tool-screener", label: "技术扫描器", shortcut: "Alt+S", icon: screenerIcon, active: a.scr.Open, do: a.openScreener},
-			{key: "tool-market-map", label: "市场热力图", shortcut: "Alt+H", icon: marketMapIcon, active: a.mkt.Open, do: a.openMarketMap},
-			{key: "tool-strategy", label: "策略回测", shortcut: "Alt+B", icon: strategyIcon, active: a.stratOpen, do: func() { a.openStrategyTester(0) }},
-			{key: "tool-notes", label: "交易笔记", shortcut: "Alt+N", icon: notesIcon, active: a.notesOpen, count: a.notesCount(a.symbol), do: a.openNotes},
-			{key: "tool-real-trading", label: "真实交易", icon: liveTradeIcon, active: a.realTrade.On, do: a.toggleRealTrading},
-			{key: "tool-paper", label: "模拟交易", icon: paperIcon, active: a.set.Paper.On, do: a.togglePaper},
-			{key: "tool-exchange-trading", label: "交易所 API", icon: exchangeAPIcon, active: a.trading.Open, do: a.openTrading},
-			{key: "tool-fullscreen", label: "进入全屏幕", shortcut: "F11", icon: maximizeIcon, active: a.fullscreen, do: a.toggleFullscreen},
-			{key: "tool-csv", label: "导出 CSV 数据…", icon: csvIcon, sepBefore: true, do: func() { a.post(a.exportCSV) }},
-			{key: "tool-api", label: "本地 AI / API", icon: apiIcon, dot: a.api != nil, do: func() { a.openSettingsPage("本地接口") }},
-		}
-		ui.Column().Style(s.Width(244), s.Padding(4), s.Gap(2)).Children(func() {
-			for _, it := range items {
-				if it.sepBefore {
-					ui.Box().Style(s.Height(1), s.Margin(2, 6), s.Background(k.line))
-				}
-				row := ui.Row().Key(it.key).Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Cursor(s.CursorPointer)).Label(lang.T(it.label))
-				ink := t.Text
-				switch {
-				case it.active:
-					row.Style(s.Background(k.chosen))
-					ink = k.accent
-				default:
-					row.Style(s.Hover(s.Background(k.hover)))
-				}
-				row.Children(func() {
-					ui.Icon(it.icon).Style(s.Width(16), s.Height(16), s.TextColor(ink))
-					ui.Text(lang.T(it.label)).Style(s.FontSize(13), s.TextColor(ink), s.Grow(1), s.SingleLine(true))
-					if it.count > 0 {
-						pill(strconv.Itoa(it.count), k.accent, 16)
-					}
-					if it.dot {
-						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true), s.Background(paletteFor(t.Dark).up))
-					}
-					if it.active {
-						ui.Icon(checkIcon).Style(s.Width(14), s.Height(14), s.TextColor(ink))
-					}
-					if it.shortcut != "" {
-						ui.Text(it.shortcut).Style(s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(t.TextMuted), s.NoShrink(true), s.SingleLine(true))
-					}
-				})
-				row.OnClick(func() {
-					a.setPopup(&a.toolsMenu, false)
-					it.do()
-				})
+		full := modelValue(a, func() bool { return a.fullscreen })
+		ui.DynamicOn(full.Get, func(on bool) {
+			fullLabel := "进入全屏幕"
+			if on {
+				fullLabel = "退出全屏幕"
 			}
+			items := []toolItem{
+				{key: "tool-orderbook", label: "盘口深度", shortcut: "Alt+D", icon: orderBookIcon, active: a.set.OrderBook, do: a.toggleOrderBook},
+				{key: "tool-gex", label: "期权 Gamma（GEX）", icon: gexIcon, active: a.set.GEX, do: a.toggleGEX},
+				{key: "tool-screener", label: "技术扫描器", shortcut: "Alt+S", icon: screenerIcon, active: a.scr.Open, do: a.openScreener},
+				{key: "tool-market-map", label: "市场热力图", shortcut: "Alt+H", icon: marketMapIcon, active: a.mkt.Open, do: a.openMarketMap},
+				{key: "tool-strategy", label: "策略回测", shortcut: "Alt+B", icon: strategyIcon, active: a.stratOpen, do: func() { a.openStrategyTester(0) }},
+				{key: "tool-notes", label: "交易笔记", shortcut: "Alt+N", icon: notesIcon, active: a.notesOpen, count: a.notesCount(a.symbol), do: a.openNotes},
+				{key: "tool-real-trading", label: "真实交易", icon: liveTradeIcon, active: a.realTrade.On, do: a.toggleRealTrading},
+				{key: "tool-paper", label: "模拟交易", icon: paperIcon, active: a.set.Paper.On, do: a.togglePaper},
+				{key: "tool-exchange-trading", label: "交易所 API", icon: exchangeAPIcon, active: a.trading.Open, do: a.openTrading},
+				{key: "tool-fullscreen", label: fullLabel, shortcut: "F11", icon: maximizeIcon, active: on, do: a.toggleFullscreen},
+				{key: "tool-csv", label: "导出 CSV 数据…", icon: csvIcon, sepBefore: true, do: func() { a.post(a.exportCSV) }},
+				{key: "tool-api", label: "本地 AI / API", icon: apiIcon, dot: a.api != nil, do: func() { a.openSettingsPage("本地接口") }},
+			}
+			ui.Column().Style(s.Width(244), s.Padding(4), s.Gap(2)).Children(func() {
+				for _, it := range items {
+					if it.sepBefore {
+						ui.Box().Style(s.Height(1), s.Margin(2, 6), s.Background(k.line))
+					}
+					row := ui.Row().Key(it.key).Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Cursor(s.CursorPointer)).Label(lang.T(it.label))
+					ink := t.Text
+					switch {
+					case it.active:
+						row.Style(s.Background(k.chosen))
+						ink = k.accent
+					default:
+						row.Style(s.Hover(s.Background(k.hover)))
+					}
+					row.Children(func() {
+						ui.Icon(it.icon).Style(s.Width(16), s.Height(16), s.TextColor(ink))
+						ui.Text(lang.T(it.label)).Style(s.FontSize(13), s.TextColor(ink), s.Grow(1), s.SingleLine(true))
+						if it.count > 0 {
+							pill(strconv.Itoa(it.count), k.accent, 16)
+						}
+						if it.dot {
+							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true), s.Background(paletteFor(t.Dark).up))
+						}
+						if it.active {
+							ui.Icon(checkIcon).Style(s.Width(14), s.Height(14), s.TextColor(ink))
+						}
+						if it.shortcut != "" {
+							ui.Text(it.shortcut).Style(s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(t.TextMuted), s.NoShrink(true), s.SingleLine(true))
+						}
+					})
+					row.OnClick(func() {
+						a.setPopup(&a.toolsMenu, false)
+						it.do()
+					})
+				}
+			})
 		})
 	})
 }

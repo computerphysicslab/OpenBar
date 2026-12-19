@@ -790,7 +790,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 			case len(a.bars) == 0 || a.onAxis(hx):
 				cursor = mygostyle.CursorDefault
 			case a.tool == "" && a.creating == nil && over && hy < a.plotH && a.mapReady():
-				if d, h := a.hitDrawing(a.mapper(), hx, hy); h >= 0 {
+				if d, h := a.hitDrawing(a.mapper(), hx-a.plotOffset(), hy); h >= 0 {
 					dot = true
 				} else if d != nil {
 					cursor = mygostyle.CursorPointer
@@ -803,19 +803,20 @@ func (a *application) chart(t *ui.Theme, k palette) {
 				}
 			}
 			cursorShape.Set(cursor)
-			nearAxis.Set(over && hx > a.plotW)
+			lx := hx - a.plotOffset() // plot-local, for everything but the axis position
+			nearAxis.Set(over && a.onAxis(hx))
 			left := (a.plotW - zoomBarW) / 2
 			bottom := a.boxH - zoomBarB
-			nearZoom.Set(over && a.plotW >= zoomBarW+8 && hx >= left-zoomBarSlack && hx <= left+zoomBarW+zoomBarSlack && hy >= bottom-zoomChip-zoomBarSlack && hy <= bottom+zoomBarSlack)
+			nearZoom.Set(over && a.plotW >= zoomBarW+8 && lx >= left-zoomBarSlack && lx <= left+zoomBarW+zoomBarSlack && hy >= bottom-zoomChip-zoomBarSlack && hy <= bottom+zoomBarSlack)
 			if movePlus != nil {
-				movePlus(hx, hy, over)
+				movePlus(lx, hy, over)
 			}
-			a.findCross(cl, hx, hy, over)
+			a.findCross(cl, lx, hy, over)
 			for _, other := range a.cells[:min(layoutCells(a.set.Layout), len(a.cells))] {
 				if other != cl && !a.set.Sync.Crosshair || !other.chartEl.Valid() {
 					continue
 				}
-				a.on(other, func() { other.hoveredBar.Set(a.legendBar(hx, hy, over && other == cl)) })
+				a.on(other, func() { other.hoveredBar.Set(a.legendBar(lx, hy, over && other == cl)) })
 				other.chartEl.Repaint()
 			}
 		})
@@ -832,7 +833,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		r := box.Bounds()
 		hx, hy, over = x, y, x >= 0 && y >= 0 && x < r.W && y < r.H
 		a.on(cl, func() {
-			a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1, Mods: a.chartContext.Modifiers()}, x < a.plotW && y < a.plotH, "")
+			a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1, Mods: a.chartContext.Modifiers()}, x-a.plotOffset() < a.plotW && y < a.plotH, "")
 		})
 		refreshPointer()
 	}).OnPointer(func(ev ui.PointerEvent) {
@@ -843,7 +844,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 			if ev.Kind == ui.PointerPress {
 				a.menuDrawing = 0
 				if ev.Button != 0 && a.tool == "" && a.creating == nil {
-					if d, _ := a.hitDrawing(a.mapper(), ev.X, ev.Y); d != nil {
+					if d, _ := a.hitDrawing(a.mapper(), ev.X-a.plotOffset(), ev.Y); d != nil {
 						a.menuDrawing, a.sel = d.ID, d.ID // selected, as TradingView's
 					}
 				}
@@ -1332,7 +1333,8 @@ func (a *application) chartInput(ev ui.PointerEvent) bool {
 	if a.paneInput(ev) {
 		return true
 	}
-	if !onAxis && !corner && !inMain {
+	gesture := a.drag == dragAlert || a.drag == dragDrawing || a.creating != nil
+	if !gesture && !onAxis && !corner && !inMain {
 		if pn, ok := a.paneAt(ev.Y); ok && a.drawInput(ev, true, strconv.FormatInt(a.indicators[pn.idx].ID, 10)) {
 			return true
 		}

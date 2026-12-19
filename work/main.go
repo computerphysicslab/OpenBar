@@ -53,11 +53,11 @@ func main() {
 	var audioErrOnce sync.Once
 	a.playAlertSound = func(priceAlert) {
 		beep.NewPlayer().SetVolume(0.5).Play()
-		audioErrOnce.Do(func() {
-			if err := audio.Err(); err != nil {
+		if err := audio.Err(); err != nil {
+			audioErrOnce.Do(func() {
 				a.post(func() { a.notify(lang.F("警报声音不可用：%s", err), "") })
-			}
-		})
+			})
+		}
 	}
 	a.copyText = mygo.Clipboard.WriteText
 	a.copyImage = mygo.Clipboard.WriteImage

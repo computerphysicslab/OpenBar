@@ -648,8 +648,8 @@ func (a *application) installChartLayer(c *cell, state *chartRenderState) {
 				m, k := state.overlay.mapper, state.key.palette
 				dot := false
 				if a.creating != nil || len(a.set.Drawings[a.symbol]) > 0 {
-					plot := ui.Rect{X: r.X, Y: r.Y, W: m.w, H: m.h}
-					p.Clip(plot, 0, func() { dot = a.drawDrawingInteraction(p, plot, m, k, state.hx, state.hy, state.over) })
+					plot := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y, W: m.w, H: m.h}
+					p.Clip(plot, 0, func() { dot = a.drawDrawingInteraction(p, plot, m, k, state.hx, state.hy, state.over, "") })
 				}
 				a.drawCrosshair(p, r, k, state.hx, state.hy, state.over, &timer, state.overlay)
 				if dot {
@@ -781,7 +781,7 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 	last := bars[n-1]
 	d := a.chartDecimals(last.C)
 	ivMs := a.intervalMs()
-	axisX := plot.X + plot.W + 8
+	axisX := a.axisX(plot) + 8
 	size, textCol := float32(st.TextSize), st.TextColor.or(k.muted)
 	priceText := func(price float64) string {
 		if pct {
@@ -978,7 +978,7 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		a.drawGEXBands(p, plot, y, k)
 		a.drawUnderlays(canvas{p: p, r: plot, x: xAt, y: y, from: from, to: to, bw: bw, px: px, sp: v.spacing, mid: mid, k: k, main: true})
 		a.drawLiqMap(p, plot, bars, xAt, v.spacing, y)
-		a.drawBehind(p, plot, dm, k)
+		a.drawBehind(p, plot, dm, k, "")
 		if !a.drawIntraday(p, plot, bars, v, from, to, y, k) {
 			a.drawBars(p, plot, k, bars, v, from, to, y, basePrice, bw, px, mid, snap)
 		}
@@ -1009,13 +1009,13 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		}
 		a.drawDrawings(p, plot, dm, k, "")
 		if !retained {
-			a.drawDrawingInteraction(p, plot, dm, k, hx, hy, over)
+			a.drawDrawingInteraction(p, plot, dm, k, hx, hy, over, "")
 		}
 		a.drawPaper(p, plot, bars, v, from, to, y, k, size, px, mid)
 		a.drawRealTrading(p, plot, y, k)
 	})
 
-	drawTags(p, plot.X+plot.W, tags, size+0.5) // under the last price's label
+	drawTags(p, a.axisX(plot), tags, size+0.5) // under the last price's label
 	for _, e := range extremes {
 		yy := mid(y(e))
 		p.Fill(ui.Rect{X: a.axisX(plot), Y: yy - 10, W: axisW, H: 20}, k.label, 2)
@@ -1054,7 +1054,7 @@ func (a *application) drawCrosshair(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		p.Clip(plot, 0, func() { a.drawMeasure(p, plot, m, k) })
 	}
 	bottom := r.Y + r.H - timeH
-	axisX := plot.X + plot.W + 8
+	axisX := a.axisX(plot) + 8
 	size, px := float32(st.TextSize), 1/p.Scale()
 	ivMs := m.iv
 	panes, scales := o.panes, o.scales

@@ -86,9 +86,9 @@ func (a *application) mapper() mapper {
 // mapperForPane lays anchors out in the scale the last frame used for
 // pane, the persistent ID of an indicator, "" for the candles' pane. It
 // also returns the pane's top in the chart, to make pointer events local.
-func (a *application) mapperForPane(pane string) (mapper, float32) {
+func (a *application) mapperForPane(pane string) (mapper, float32, bool) {
 	if pane == "" {
-		return a.mapper(), 0
+		return a.mapper(), 0, true
 	}
 	for i := range a.indicators {
 		if strconv.FormatInt(a.indicators[i].ID, 10) != pane {
@@ -101,10 +101,10 @@ func (a *application) mapperForPane(pane string) (mapper, float32) {
 			}
 			pv := a.paneView(a.indicators[i].ID)
 			bars, _ := a.displayBars()
-			return mapper{v: a.view, w: a.plotW, h: pn.h, bars: bars, iv: a.intervalMs(), sc: pv.shown, ax: pv.ax}, pn.y
+			return mapper{v: a.view, w: a.plotW, h: pn.h, bars: bars, iv: a.intervalMs(), sc: pv.shown, ax: pv.ax}, pn.y, true
 		}
 	}
-	return a.mapper(), 0
+	return a.mapper(), 0, false
 }
 
 // mapReady reports whether a frame has laid the chart out to draw on.
@@ -297,11 +297,22 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 	if !a.mapReady() {
 		return false
 	}
-	// A drag keeps the scale of the pane it began in, even across a separator.
-	if a.drag == dragDrawing && a.dragPaneID != "" {
+	// A gesture keeps the scale it began in, even across a separator: an
+	// alert stays on the price scale, a drag on its origin pane ("" too),
+	// and a multi-point drawing on the pane of its first point.
+	switch {
+	case a.drag == dragAlert:
+		pane = ""
+	case a.drag == dragDrawing:
 		pane = a.dragPaneID
+	case a.creating != nil:
+		pane = a.creating.PaneID
 	}
-	m, paneY := a.mapperForPane(pane)
+	m, paneY, ok := a.mapperForPane(pane)
+	if !ok { // the pane vanished mid-gesture: cancel, do not fall back to prices
+		a.drag, a.dragPaneID, a.creating = dragNone, "", nil
+		return true
+	}
 	ev.Y -= paneY // events arrive in chart coordinates, the mapper is pane-local
 	if pane == "" && a.measureInput(ev, inPlot, m) {
 		return true
@@ -380,20 +391,6 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 			a.sel = 0
 			return false
 		}
-		// Ctrl+press takes a copy and drags it, leaving the original where
-		// it is, as TradingView does. On macOS Ctrl is distinct from Cmd,
-		// which still inverts the magnet.
-		if ev.Mods&ui.Ctrl != 0 {
-			clone := cloneDrawing(*d)
-			clone.ID, clone.Locked = a.newID(), false
-			before := cloneDrawings(a.set.Drawings[a.symbol])
-			a.setDrawings(append(a.set.Drawings[a.symbol], clone))
-			a.sel = clone.ID
-			a.drag, a.handle, a.pressX, a.pressY = dragDrawing, h, ev.X, ev.Y
-			a.dragPaneID = pane
-			a.orig, a.dragBefore = slices.Clone(clone.Pts), before
-			return true
-		}
 		a.sel = d.ID
 		// Its settings, as TradingView opens them; not for the press that
 		// comes on the click that just drew it, to drag it.
@@ -403,6 +400,20 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 		}
 		if a.drawingLocked(d) {
 			return false
+		}
+		// Ctrl+press takes a copy and moves it whole, leaving the original
+		// where it is, as TradingView does. On macOS Ctrl is distinct from
+		// Cmd, which still inverts the magnet.
+		if ev.Mods&ui.Ctrl != 0 {
+			clone := cloneDrawing(*d)
+			clone.ID, clone.Locked = a.newID(), false
+			before := cloneDrawings(a.set.Drawings[a.symbol])
+			a.setDrawings(append(a.set.Drawings[a.symbol], clone))
+			a.sel = clone.ID
+			a.drag, a.handle, a.pressX, a.pressY = dragDrawing, -1, ev.X, ev.Y
+			a.dragPaneID = pane
+			a.orig, a.dragBefore = slices.Clone(clone.Pts), before
+			return true
 		}
 		a.drag, a.handle, a.pressX, a.pressY = dragDrawing, h, ev.X, ev.Y
 		a.dragPaneID = pane
@@ -556,7 +567,7 @@ func (a *application) dragTo(m mapper, x, y float32, magnet, shift bool) {
 // endDrag ends a drag of a drawing: one step to undo, when it moved.
 func (a *application) endDrag() {
 	a.drag, a.dragPaneID = dragNone, ""
-	if d := a.selected(); d != nil && !slices.Equal(d.Pts, a.orig) {
+	if d := a.selected(); d != nil && (!slices.Equal(d.Pts, a.orig) || len(a.dragBefore) != len(a.set.Drawings[a.symbol])) {
 		a.pushUndo(a.dragBefore)
 		a.lastEdit = ""
 	}

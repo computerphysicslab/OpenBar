@@ -679,14 +679,16 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 		if kind.decimals == -2 {
 			text = formatVolume(v)
 		}
-		label(p, r.X+r.W+8, yy, span(text, size, textCol, 0), alignStart)
+		label(p, a.axisX(r)+8, yy, span(text, size, textCol, 0), alignStart)
 	}
 	// Drawings anchored to this indicator use its scale, not the candles'.
 	paneID := strconv.FormatInt(ind.ID, 10)
 	bars, _ := a.displayBars()
 	pm := mapper{v: a.view, w: r.W, h: r.H, bars: bars, iv: a.intervalMs(), sc: sc, ax: ax}
 	p.Clip(r, 0, func() {
+		a.drawBehind(p, r, pm, k, paneID)
 		a.drawDrawings(p, r, pm, k, paneID)
+		a.drawDrawingInteraction(p, r, pm, k, 0, 0, false, paneID)
 	})
 	if s == nil {
 		return paneScale{pv, kind, sc, ax, ind.precision(kind)}

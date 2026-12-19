@@ -119,6 +119,7 @@ var en = map[string]string{
 	"退出 OpenBar": "Quit OpenBar",
 	"显示":         "View",
 	"进入全屏幕":      "Enter Full Screen",
+	"退出全屏幕":      "Exit Full Screen",
 	"窗口":         "Window",
 	"最小化":        "Minimize",
 	"缩放":         "Zoom",

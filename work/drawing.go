@@ -383,11 +383,14 @@ func (a *application) hits(m mapper, d *drawing, x, y float32) bool {
 	case "triangle":
 		x2, y2 := m.xy(d.Pts[2])
 		if backOn(d) {
-			c1 := (x1-x0)*(y-y0) - (y1-y0)*(x-x0)
-			c2 := (x2-x1)*(y-y1) - (y2-y1)*(x-x1)
-			c3 := (x0-x2)*(y-y2) - (y0-y2)*(x-x2)
-			if c1 >= 0 && c2 >= 0 && c3 >= 0 || c1 <= 0 && c2 <= 0 && c3 <= 0 {
-				return true
+			area := (x1-x0)*(y2-y0) - (y1-y0)*(x2-x0)
+			if math.Abs(float64(area)) > 1e-6 { // a collapsed or flat triangle has no inside
+				c1 := (x1-x0)*(y-y0) - (y1-y0)*(x-x0)
+				c2 := (x2-x1)*(y-y1) - (y2-y1)*(x-x1)
+				c3 := (x0-x2)*(y-y2) - (y0-y2)*(x-x2)
+				if c1 >= 0 && c2 >= 0 && c3 >= 0 || c1 <= 0 && c2 <= 0 && c3 <= 0 {
+					return true
+				}
 			}
 		}
 		return near(x0, y0, x1, y1) || near(x1, y1, x2, y2) || near(x2, y2, x0, y0)
@@ -611,11 +614,14 @@ func (a *application) drawDrawings(p *ui.Painter, plot ui.Rect, m mapper, k pale
 
 // drawDrawingInteraction paints a drawing in progress and the selected or hovered
 // grips. Its result tells the retained overlay when to paint the grip cursor.
-func (a *application) drawDrawingInteraction(p *ui.Painter, plot ui.Rect, m mapper, k palette, hx, hy float32, over bool) bool {
+func (a *application) drawDrawingInteraction(p *ui.Painter, plot ui.Rect, m mapper, k palette, hx, hy float32, over bool, pane string) bool {
 	if a.set.HideDrawings {
 		return false
 	}
 	if d := a.creating; d != nil {
+		if d.PaneID != pane {
+			return false
+		}
 		a.drawOne(p, plot, m, k, d)
 		if d.Kind != "brush" {
 			a.drawGrips(p, plot, m, k, d, pointGrips(len(d.Pts)), -1)
@@ -626,11 +632,16 @@ func (a *application) drawDrawingInteraction(p *ui.Painter, plot ui.Rect, m mapp
 	lit := -1 // the grip under the pointer, or being dragged
 	switch {
 	case a.drag == dragDrawing:
-		hov, lit = a.selected(), a.handle
+		if d := a.selected(); d != nil && d.PaneID == pane {
+			hov, lit = d, a.handle
+		}
 	case over && a.tool == "" && a.drag == dragNone:
-		hov, lit = a.hitDrawing(m, hx, hy)
+		hov, lit = a.hitDrawingIn(m, hx, hy, pane)
 	}
 	sel := a.selected()
+	if sel != nil && sel.PaneID != pane {
+		sel = nil
+	}
 	if sel != nil && sel != hov && !a.drawingLocked(sel) && a.visible(sel) {
 		a.drawGrips(p, plot, m, k, sel, grips(sel), -1)
 	}
@@ -642,13 +653,13 @@ func (a *application) drawDrawingInteraction(p *ui.Painter, plot ui.Rect, m mapp
 
 // drawBehind draws the drawings sent under the candles, before them; their
 // grips come with the others', over the candles.
-func (a *application) drawBehind(p *ui.Painter, plot ui.Rect, m mapper, k palette) {
+func (a *application) drawBehind(p *ui.Painter, plot ui.Rect, m mapper, k palette, pane string) {
 	if a.set.HideDrawings {
 		return
 	}
 	ds := a.set.Drawings[a.symbol]
 	for i := range ds {
-		if ds[i].PaneID == "" && ds[i].Behind && a.visible(&ds[i]) {
+		if ds[i].PaneID == pane && ds[i].Behind && a.visible(&ds[i]) {
 			a.drawOne(p, plot, m, k, &ds[i])
 		}
 	}
@@ -1143,7 +1154,7 @@ func (a *application) drawDrawingLabels(p *ui.Painter, plot ui.Rect, m mapper, k
 				if y := m.y(pr); y >= 0 && y <= plot.H {
 					y += plot.Y
 					p.Fill(ui.Rect{X: a.axisX(plot), Y: y - 10, W: axisW, H: 20}, col, 2)
-					label(p, plot.X+plot.W+8, y, span(priceText(pr), size+0.5, onColor(col), 0), alignStart)
+					label(p, a.axisX(plot)+8, y, span(priceText(pr), size+0.5, onColor(col), 0), alignStart)
 				}
 			}
 			continue
@@ -1157,7 +1168,7 @@ func (a *application) drawDrawingLabels(p *ui.Painter, plot ui.Rect, m mapper, k
 				if y := m.y(pt.P); y >= 0 && y <= plot.H {
 					y += plot.Y
 					p.Fill(ui.Rect{X: a.axisX(plot), Y: y - 10, W: axisW, H: 20}, col, 2)
-					label(p, plot.X+plot.W+8, y, span(priceText(pt.P), size+0.5, onColor(col), 0), alignStart)
+					label(p, a.axisX(plot)+8, y, span(priceText(pt.P), size+0.5, onColor(col), 0), alignStart)
 				}
 			}
 			if d.Kind == "hline" || d.Kind == "hray" {
