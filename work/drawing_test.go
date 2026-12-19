@@ -223,10 +223,10 @@ func TestDrawingMagnetModifier(t *testing.T) {
 		t.Fatalf("expected a new trend line, got %d drawings", len(ds))
 	}
 	x0, y0 := m.xy(ds[3].Pts[0])
-	a.drawInput(ui.PointerEvent{Kind: ui.PointerPress, X: x0, Y: y0}, true)
+	a.drawInput(ui.PointerEvent{Kind: ui.PointerPress, X: x0, Y: y0}, true, "")
 
-	a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Mods: ui.Cmd}, true)
-	a.drawInput(ui.PointerEvent{Kind: ui.PointerRelease, X: x, Y: y, Mods: ui.Cmd}, true)
+	a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Mods: ui.Cmd}, true, "")
+	a.drawInput(ui.PointerEvent{Kind: ui.PointerRelease, X: x, Y: y, Mods: ui.Cmd}, true, "")
 	if got := drawings(a)[3].Pts[0]; got != wantFree {
 		t.Fatalf("dragging the handle with Cmd placed it at %+v, want %+v", got, wantFree)
 	}

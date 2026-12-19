@@ -1007,7 +1007,7 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 				extremeMark(p, plot, mid(xAt(m.i)), snap(y(m.price)), span(priceText(m.price), size, k.text, 0), k.muted, px, legend)
 			}
 		}
-		a.drawDrawings(p, plot, dm, k)
+		a.drawDrawings(p, plot, dm, k, "")
 		if !retained {
 			a.drawDrawingInteraction(p, plot, dm, k, hx, hy, over)
 		}

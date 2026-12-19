@@ -60,9 +60,10 @@ type cell struct {
 	creating       *drawing
 	stage          int
 	sel            int64
-	handle         int   // the grip being dragged, -1 for the whole drawing
-	justDrawn      int64 // the drawing the last click finished, till the next press
-	alertDragID    int64 // the price alert being dragged, 0 for none
+	handle         int    // the grip being dragged, -1 for the whole drawing
+	justDrawn      int64  // the drawing the last click finished, till the next press
+	alertDragID    int64  // the price alert being dragged, 0 for none
+	dragPaneID     string // the indicator pane a drawing drag began in, "" for candles
 	pressX, pressY float32
 	dragged        bool
 	orig           []point

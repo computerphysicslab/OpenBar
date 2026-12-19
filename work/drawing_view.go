@@ -83,6 +83,30 @@ func (a *application) mapper() mapper {
 	return mapper{v: v, w: a.plotW, h: a.plotH, bars: bars, iv: a.intervalMs(), sc: a.shown, ax: a.axis}
 }
 
+// mapperForPane lays anchors out in the scale the last frame used for
+// pane, the persistent ID of an indicator, "" for the candles' pane. It
+// also returns the pane's top in the chart, to make pointer events local.
+func (a *application) mapperForPane(pane string) (mapper, float32) {
+	if pane == "" {
+		return a.mapper(), 0
+	}
+	for i := range a.indicators {
+		if strconv.FormatInt(a.indicators[i].ID, 10) != pane {
+			continue
+		}
+		_, panes := a.layout(a.boxH - timeH)
+		for _, pn := range panes {
+			if pn.idx != i {
+				continue
+			}
+			pv := a.paneView(a.indicators[i].ID)
+			bars, _ := a.displayBars()
+			return mapper{v: a.view, w: a.plotW, h: pn.h, bars: bars, iv: a.intervalMs(), sc: pv.shown, ax: pv.ax}, pn.y
+		}
+	}
+	return a.mapper(), 0
+}
+
 // mapReady reports whether a frame has laid the chart out to draw on.
 func (a *application) mapReady() bool {
 	return len(a.bars) > 0 && a.plotW > 0 && a.axis.h > 0 && a.shown.hi > a.shown.lo
@@ -200,6 +224,7 @@ func (a *application) add(d drawing) {
 func (a *application) finish(d drawing) {
 	a.add(d)
 	a.creating, a.drag, a.justDrawn = nil, dragNone, d.ID
+	a.dragPaneID = ""
 	if !a.set.StayDrawing {
 		a.tool = ""
 	}
@@ -268,12 +293,17 @@ func (a *application) pasteClip() {
 // two), and with the cursor a press on a drawing selects it and drags it, or
 // one of its points; a locked one stays put and the press pans the chart.
 // It reports whether it took the event.
-func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
+func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bool {
 	if !a.mapReady() {
 		return false
 	}
-	m := a.mapper()
-	if a.measureInput(ev, inPlot, m) {
+	// A drag keeps the scale of the pane it began in, even across a separator.
+	if a.drag == dragDrawing && a.dragPaneID != "" {
+		pane = a.dragPaneID
+	}
+	m, paneY := a.mapperForPane(pane)
+	ev.Y -= paneY // events arrive in chart coordinates, the mapper is pane-local
+	if pane == "" && a.measureInput(ev, inPlot, m) {
 		return true
 	}
 	magnet, shift := a.set.Magnet != (ev.Mods&ui.Cmd != 0), ev.Mods&ui.Shift != 0
@@ -294,6 +324,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 		}
 		if a.tool == "brush" { // a stroke from the press, where the pointer goes
 			d := a.newDrawing("brush", a.newID(), 0)
+			d.PaneID = pane
 			d.Pts = []point{m.free(ev.X, ev.Y)}
 			a.creating, a.sel = &d, 0
 			a.drag, a.pressX, a.pressY, a.dragged = dragCreate, ev.X, ev.Y, false
@@ -305,7 +336,9 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 			return true
 		}
 		if isPosition(a.tool) { // one click places the whole box
-			a.finish(position(a.newDrawing(a.tool, a.newID(), 4), snap(), m))
+			d := a.newDrawing(a.tool, a.newID(), 4)
+			d.PaneID = pane
+			a.finish(position(d, snap(), m))
 			return true
 		}
 		if a.tool != "" {
@@ -315,6 +348,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 				n = 2
 			}
 			d := a.newDrawing(a.tool, a.newID(), n)
+			d.PaneID = pane
 			for i := range d.Pts {
 				d.Pts[i] = snap()
 			}
@@ -331,13 +365,15 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 		}
 		// An alert's dashed line is taken before a drawing under it: the
 		// pointer is at its price, and dragging it changes only that price.
-		if id := a.hitAlert(m, ev.X, ev.Y); id != 0 {
-			a.sel = 0
-			a.alertDragID, a.pressX, a.pressY = id, ev.X, ev.Y
-			a.drag = dragAlert
-			return true
+		if pane == "" {
+			if id := a.hitAlert(m, ev.X, ev.Y); id != 0 {
+				a.sel = 0
+				a.alertDragID, a.pressX, a.pressY = id, ev.X, ev.Y
+				a.drag = dragAlert
+				return true
+			}
 		}
-		d, h := a.hitDrawing(m, ev.X, ev.Y)
+		d, h := a.hitDrawingIn(m, ev.X, ev.Y, pane)
 		fresh := d != nil && d.ID == a.justDrawn
 		a.justDrawn = 0
 		if d == nil {
@@ -354,6 +390,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 			a.setDrawings(append(a.set.Drawings[a.symbol], clone))
 			a.sel = clone.ID
 			a.drag, a.handle, a.pressX, a.pressY = dragDrawing, h, ev.X, ev.Y
+			a.dragPaneID = pane
 			a.orig, a.dragBefore = slices.Clone(clone.Pts), before
 			return true
 		}
@@ -368,6 +405,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool) bool {
 			return false
 		}
 		a.drag, a.handle, a.pressX, a.pressY = dragDrawing, h, ev.X, ev.Y
+		a.dragPaneID = pane
 		a.orig, a.dragBefore = slices.Clone(d.Pts), cloneDrawings(a.set.Drawings[a.symbol])
 	case ui.PointerMove:
 		switch {
@@ -517,7 +555,7 @@ func (a *application) dragTo(m mapper, x, y float32, magnet, shift bool) {
 
 // endDrag ends a drag of a drawing: one step to undo, when it moved.
 func (a *application) endDrag() {
-	a.drag = dragNone
+	a.drag, a.dragPaneID = dragNone, ""
 	if d := a.selected(); d != nil && !slices.Equal(d.Pts, a.orig) {
 		a.pushUndo(a.dragBefore)
 		a.lastEdit = ""

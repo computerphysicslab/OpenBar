@@ -774,7 +774,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		r := box.Bounds()
 		hx, hy, over = x, y, x >= 0 && y >= 0 && x < r.W && y < r.H
 		a.on(cl, func() {
-			a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1, Mods: a.chartContext.Modifiers()}, x < a.plotW && y < a.plotH)
+			a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1, Mods: a.chartContext.Modifiers()}, x < a.plotW && y < a.plotH, "")
 		})
 		refreshPointer()
 	}).OnPointer(func(ev ui.PointerEvent) {
@@ -1265,7 +1265,15 @@ func (a *application) chartInput(ev ui.PointerEvent) bool {
 		a.cutAt(a.rawBarIndex(a.hoverBar(ev.X, ev.Y, true)))
 		return true
 	}
-	if a.paneInput(ev) || a.drawInput(ev, !onAxis && inMain) {
+	if a.paneInput(ev) {
+		return true
+	}
+	if !onAxis && !corner && !inMain {
+		if pn, ok := a.paneAt(ev.Y); ok && a.drawInput(ev, true, strconv.FormatInt(a.indicators[pn.idx].ID, 10)) {
+			return true
+		}
+	}
+	if a.drawInput(ev, !onAxis && inMain, "") {
 		return true
 	}
 

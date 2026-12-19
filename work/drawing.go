@@ -25,6 +25,7 @@ type point struct {
 type drawing struct {
 	ID     int64
 	Kind   string // a drawTool's kind
+	PaneID string `json:"paneId,omitempty"` // "" the candles' pane, else an indicator pane's persistent ID
 	Pts    []point
 	Color  hexColor // unset, the accent
 	Width  float64
@@ -557,10 +558,16 @@ func (a *application) gripAt(m mapper, d *drawing, x, y float32) int {
 // there (-1 for none): the selected one's, or, as TradingView shows them on
 // hover, those of the one under the pointer, which take a drag unselected.
 func (a *application) hitDrawing(m mapper, x, y float32) (*drawing, int) {
+	return a.hitDrawingIn(m, x, y, "")
+}
+
+// hitDrawingIn is hitDrawing limited to one pane's drawings, so a line on
+// an indicator cannot be selected from the candles' pane or another pane.
+func (a *application) hitDrawingIn(m mapper, x, y float32, pane string) (*drawing, int) {
 	if a.set.HideDrawings {
 		return nil, -1
 	}
-	if d := a.selected(); d != nil && a.visible(d) {
+	if d := a.selected(); d != nil && d.PaneID == pane && a.visible(d) {
 		if g := a.gripAt(m, d, x, y); g >= 0 {
 			return d, g
 		}
@@ -569,7 +576,8 @@ func (a *application) hitDrawing(m mapper, x, y float32) (*drawing, int) {
 	ds := a.set.Drawings[a.symbol]
 	for _, behind := range []bool{false, true} {
 		for i := len(ds) - 1; i >= 0; i-- {
-			if d := &ds[i]; d.Behind == behind && a.visible(d) && a.hits(m, d, x, y) {
+			d := &ds[i]
+			if d.PaneID == pane && d.Behind == behind && a.visible(d) && a.hits(m, d, x, y) {
 				return d, a.gripAt(m, d, x, y)
 			}
 		}
@@ -586,14 +594,16 @@ func (a *application) visible(d *drawing) bool { return !d.Hidden && !hiddenOn(d
 func (a *application) drawingLocked(d *drawing) bool { return a.set.LockDrawings || d.Locked }
 
 // drawDrawings paints completed foreground drawings and records their hit boxes.
-func (a *application) drawDrawings(p *ui.Painter, plot ui.Rect, m mapper, k palette) {
-	clear(a.textBox)
+func (a *application) drawDrawings(p *ui.Painter, plot ui.Rect, m mapper, k palette, pane string) {
+	if pane == "" {
+		clear(a.textBox)
+	}
 	if a.set.HideDrawings {
 		return
 	}
 	ds := a.set.Drawings[a.symbol]
 	for i := range ds {
-		if !ds[i].Behind && a.visible(&ds[i]) {
+		if ds[i].PaneID == pane && !ds[i].Behind && a.visible(&ds[i]) {
 			a.drawOne(p, plot, m, k, &ds[i])
 		}
 	}
@@ -638,7 +648,7 @@ func (a *application) drawBehind(p *ui.Painter, plot ui.Rect, m mapper, k palett
 	}
 	ds := a.set.Drawings[a.symbol]
 	for i := range ds {
-		if ds[i].Behind && a.visible(&ds[i]) {
+		if ds[i].PaneID == "" && ds[i].Behind && a.visible(&ds[i]) {
 			a.drawOne(p, plot, m, k, &ds[i])
 		}
 	}
