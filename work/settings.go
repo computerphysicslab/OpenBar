@@ -283,7 +283,7 @@ func defaultSettings() settings {
 		Chart:        defaultStyle(),
 		Magnet:       true,
 		AutoUpdate:   true,
-		FavTools:     []string{"trend", "hline", "rect", "fib", "long", "short"},
+		FavTools:     []string{"trend", "hline", "rect", "fib", "long", "short", "triangle"},
 		FavBar:       true,
 		FavX:         1,
 		FavY:         0.01,

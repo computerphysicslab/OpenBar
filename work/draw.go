@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	mygostyle "github.com/egoist/mygo/style"
@@ -650,6 +651,20 @@ func (a *application) installChartLayer(c *cell, state *chartRenderState) {
 				if a.creating != nil || len(a.set.Drawings[a.symbol]) > 0 {
 					plot := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y, W: m.w, H: m.h}
 					p.Clip(plot, 0, func() { dot = a.drawDrawingInteraction(p, plot, m, k, state.hx, state.hy, state.over, "") })
+					// Each indicator pane paints its own interaction with its
+					// own scale, clip and local pointer, over the base.
+					_, panes := a.layout(a.boxH - timeH)
+					for _, pn := range panes {
+						pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
+						pm, py, ok := a.mapperForPane(pane)
+						if !ok {
+							continue
+						}
+						pr := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y + pn.y, W: a.plotW, H: pn.h}
+						hy := state.hy - py
+						over := state.over && hy >= 0 && hy < pn.h && state.hx-a.plotOffset() >= 0 && state.hx-a.plotOffset() < a.plotW
+						p.Clip(pr, 0, func() { a.drawDrawingInteraction(p, pr, pm, k, state.hx-a.plotOffset(), hy, over, pane) })
+					}
 				}
 				a.drawCrosshair(p, r, k, state.hx, state.hy, state.over, &timer, state.overlay)
 				if dot {

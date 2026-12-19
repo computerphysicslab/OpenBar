@@ -136,7 +136,7 @@ func TestFavoritesInTheSettings(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "settings.json")
 	os.WriteFile(file, []byte(`{"Symbol":"ETHUSDT"}`), 0o644)
-	if s := loadSettings(file); !s.FavBar || len(s.FavTools) != 6 || s.FavX != 1 {
+	if s := loadSettings(file); !s.FavBar || len(s.FavTools) != 7 || s.FavX != 1 {
 		t.Fatalf("old settings: %v %v %v", s.FavBar, s.FavTools, s.FavX)
 	}
 	os.WriteFile(file, []byte(`{"FavTools":[],"FavBar":false}`), 0o644)

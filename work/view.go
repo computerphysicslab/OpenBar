@@ -181,6 +181,28 @@ func (a *application) axisRight(v float32) mygostyle.Attr {
 	return mygostyle.Right(v)
 }
 
+// drawingAt resolves a pointer in chart coordinates to the drawing and
+// grip under it, in whichever plot is physically beneath the pointer.
+func (a *application) drawingAt(x, y float32) (*drawing, int) {
+	lx := x - a.plotOffset()
+	if lx < 0 || lx >= a.plotW {
+		return nil, -1
+	}
+	if y < a.plotH {
+		return a.hitDrawing(a.mapper(), lx, y)
+	}
+	pn, ok := a.paneAt(y)
+	if !ok {
+		return nil, -1
+	}
+	pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
+	m, py, ok := a.mapperForPane(pane)
+	if !ok {
+		return nil, -1
+	}
+	return a.hitDrawingIn(m, lx, y-py, pane)
+}
+
 func (a *application) render() {
 	c := ui.Current()
 	a.chartContext = c
@@ -789,8 +811,8 @@ func (a *application) chart(t *ui.Theme, k palette) {
 				cursor = mygostyle.CursorResizeNS
 			case len(a.bars) == 0 || a.onAxis(hx):
 				cursor = mygostyle.CursorDefault
-			case a.tool == "" && a.creating == nil && over && hy < a.plotH && a.mapReady():
-				if d, h := a.hitDrawing(a.mapper(), hx-a.plotOffset(), hy); h >= 0 {
+			case a.tool == "" && a.creating == nil && over && a.mapReady():
+				if d, h := a.drawingAt(hx, hy); h >= 0 {
 					dot = true
 				} else if d != nil {
 					cursor = mygostyle.CursorPointer
@@ -833,7 +855,16 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		r := box.Bounds()
 		hx, hy, over = x, y, x >= 0 && y >= 0 && x < r.W && y < r.H
 		a.on(cl, func() {
-			a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1, Mods: a.chartContext.Modifiers()}, x-a.plotOffset() < a.plotW && y < a.plotH, "")
+			lx := x - a.plotOffset()
+			pane := ""
+			inPlot := lx >= 0 && lx < a.plotW && y < a.plotH
+			if y >= a.plotH {
+				if pn, ok := a.paneAt(y); ok {
+					pane = strconv.FormatInt(a.indicators[pn.idx].ID, 10)
+					inPlot = lx >= 0 && lx < a.plotW && y < pn.y+pn.h
+				}
+			}
+			a.drawInput(ui.PointerEvent{Kind: ui.PointerMove, X: lx, Y: y, Button: -1, Mods: a.chartContext.Modifiers()}, inPlot, pane)
 		})
 		refreshPointer()
 	}).OnPointer(func(ev ui.PointerEvent) {
@@ -844,7 +875,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 			if ev.Kind == ui.PointerPress {
 				a.menuDrawing = 0
 				if ev.Button != 0 && a.tool == "" && a.creating == nil {
-					if d, _ := a.hitDrawing(a.mapper(), ev.X-a.plotOffset(), ev.Y); d != nil {
+					if d, _ := a.drawingAt(ev.X, ev.Y); d != nil {
 						a.menuDrawing, a.sel = d.ID, d.ID // selected, as TradingView's
 					}
 				}
@@ -1333,13 +1364,17 @@ func (a *application) chartInput(ev ui.PointerEvent) bool {
 	if a.paneInput(ev) {
 		return true
 	}
-	gesture := a.drag == dragAlert || a.drag == dragDrawing || a.creating != nil
-	if !gesture && !onAxis && !corner && !inMain {
-		if pn, ok := a.paneAt(ev.Y); ok && a.drawInput(ev, true, strconv.FormatInt(a.indicators[pn.idx].ID, 10)) {
-			return true
+	// Resolve the zone under the pointer once. The gesture keeps its own
+	// scale inside drawInput; here we only say whether the pointer is in a
+	// plot and which pane is physically under it.
+	pane := ""
+	if !inMain {
+		if pn, ok := a.paneAt(ev.Y); ok {
+			pane = strconv.FormatInt(a.indicators[pn.idx].ID, 10)
 		}
 	}
-	if a.drawInput(ev, !onAxis && inMain, "") {
+	inPlot := !onAxis && (inMain || (!corner && pane != ""))
+	if a.drawInput(ev, inPlot, pane) {
 		return true
 	}
 
