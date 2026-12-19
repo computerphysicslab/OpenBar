@@ -176,6 +176,14 @@ func (a *application) expireAlerts(now time.Time) bool {
 // none known), scriptMsg the script's message for al lacking its own: on
 // the chart, on the desktop and to its webhook, as al says.
 func (a *application) fireAlert(al priceAlert, close float64, barT int64, scriptMsg string, now time.Time) {
+	kind := "price"
+	if al.IndKind != "" {
+		kind = "indicator"
+	}
+	if al.Cond == "cond" || al.Cond == "call" {
+		kind = al.Cond
+	}
+	activeDiag.info("alert.fire", "alerts", "kind", kind, "toast", !al.NoToast, "sound", a.set.Chart.AlertSound && a.playAlertSound != nil, "desktop", !al.NoDesktop, "webhook", al.Webhook != "")
 	text := lang.F("警报触发：%s", a.alertText(al))
 	msg := a.alertMessage(al, cmp.Or(al.Note, scriptMsg), close, barT, now)
 	if !al.NoToast {
@@ -684,7 +692,11 @@ func (a *application) openAlertTarget(target string) {
 // pane: the plot of that pane's indicator nearest the pointer, as
 // "plot:<id>:<item>", so the alert form opens with the criterion under
 // the cursor. It returns "" when no pane or indicator target applies.
-func (a *application) paneAlertTarget(hx, hy float32) string {
+func (a *application) paneAlertTarget(hx, hy float32) (target string) {
+	defer func() {
+		tag, _, _ := strings.Cut(target, ":")
+		activeDiag.info("alert.pane_target", "alerts", "kind", tag, "found", target != "")
+	}()
 	lx := hx - a.plotOffset()
 	if lx < 0 || lx >= a.plotW {
 		return ""
@@ -810,6 +822,11 @@ func (a *application) alertTargets(sym string) []option {
 
 func (a *application) pickAlertTarget(target string) {
 	defer a.publishUI()
+	tag, _, _ := strings.Cut(target, ":")
+	if tag == "" {
+		tag = target
+	}
+	activeDiag.info("alert.target", "alerts", "kind", tag)
 	f := &a.af
 	f.target, f.err = target, ""
 	if target == "liq" {

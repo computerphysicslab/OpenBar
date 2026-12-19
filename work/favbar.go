@@ -42,6 +42,7 @@ func (a *application) toggleFav(kind string) {
 		a.set.FavTools = out
 		a.set.FavBar = true
 	}
+	activeDiag.info("favorite.toggle", "favorites", "kind", kind, "on", a.isFav(kind), "count", len(a.set.FavTools))
 	a.save()
 }
 
@@ -186,7 +187,12 @@ func (a *application) favRect() ui.Rect {
 // favBar floats over the charts while it is shown and has tools, one bar
 // for them all.
 func (a *application) favBar(t *ui.Theme, k palette) {
-	if !a.favShown() {
+	shown := a.favShown()
+	if shown != a.diagFavShown {
+		a.diagFavShown = shown
+		activeDiag.info("favbar.visibility", "favorites", "shown", shown, "tools", len(a.set.FavTools))
+	}
+	if !shown {
 		return
 	}
 	position := func() ui.Point { x, y := a.favAt(); return ui.Point{X: x, Y: y} }

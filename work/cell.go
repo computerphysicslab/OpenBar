@@ -165,7 +165,11 @@ func (a *application) on(c *cell, fn func()) {
 // setActive makes cell i the one the toolbar, the watchlist and the keys
 // act on. What it was doing on the one before, a drawing being drawn, ends.
 func (a *application) setActive(i int) {
+	op := activeDiag.nextOp()
+	activeDiag.info("active.begin", "tabs", "op", op, "old", a.active, "new", i, "count", len(a.cells))
+	defer activeDiag.info("active.end", "tabs", "op", op, "active", i)
 	if i == a.active || i < 0 || i >= len(a.cells) {
+		activeDiag.info("active.reject", "tabs", "op", op, "reason", "same_or_out_of_range")
 		return
 	}
 	a.on(a.activeCell(), func() { a.creating, a.drag = nil, dragNone })
@@ -210,11 +214,18 @@ func (cl *cell) repaintData() {
 // postStream records every sample, including those received by hidden tabs.
 // The visible chart elements alone request paint after the main-thread write.
 func (a *application) postStream(sym string, owner *cell, record func()) {
+	// Capture by value before queueing: a stale batch must keep the
+	// generation it was queued for, not the one the chart has now.
+	ownerGen := -1
+	if owner != nil {
+		ownerGen = owner.gen
+	}
 	dispatch := a.postModel
 	if dispatch == nil {
 		dispatch = a.post
 	}
 	dispatch(func() {
+		activeDiag.debug("stream.queued", "feed", "owner_gen", ownerGen, "cells", len(a.cells))
 		record()
 		visible := false
 		for _, cl := range a.cells {
@@ -224,7 +235,10 @@ func (a *application) postStream(sym string, owner *cell, record func()) {
 			}
 		}
 		if visible {
+			activeDiag.debug("stream.applied", "feed", "owner_gen", ownerGen)
 			a.publishUI()
+		} else {
+			activeDiag.debug("stream.hidden", "feed", "owner_gen", ownerGen)
 		}
 	})
 }

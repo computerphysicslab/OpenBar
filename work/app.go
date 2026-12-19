@@ -55,8 +55,12 @@ type application struct {
 	postModel    func(func())     // dispatch on the main thread without requesting a window frame
 	post         func(func())     // runs fn on the main thread
 	spawn        func(func())     // starts background work; the tests drop it
-	file         string
-	set          settings
+	// Diagnostic milestones, read and written only on the main thread.
+	diagPublishedGen int
+	diagBarsReady    bool
+	diagFavShown     bool
+	file             string
+	set              settings
 	// saveErr is why the settings last failed to save, "" once they do;
 	// while it is not, the chart says so and saving is tried again.
 	saveErr   string
@@ -658,6 +662,7 @@ func (a *application) open(sym, iv string) {
 		iv = "1m"
 	}
 	a.park()
+	activeDiag.info("open.begin", "symbol", "stream_gen", a.gen)
 	a.ctx, a.stop = context.WithCancel(context.Background())
 	if sym != a.symbol { // undo stays with the market it was done on
 		a.undo, a.redo, a.lastEdit = nil, nil, ""
@@ -687,8 +692,10 @@ func (a *application) open(sym, iv string) {
 	}
 	key := a.feedKey(sym, iv)
 	if a.joinFeed(key) {
+		activeDiag.info("open.join", "symbol", "stream_gen", a.gen)
 		return
 	}
+	activeDiag.info("open.new_feed", "symbol", "stream_gen", a.gen)
 	ctx, stop := context.WithCancel(context.Background())
 	f := &sharedFeed{key: key, stop: stop, cells: []*cell{a.cell}}
 	a.feeds[key], a.share = f, f
@@ -761,14 +768,19 @@ const (
 // feeds. A first page that does not come ends it, and the next cell to
 // show the market starts another.
 func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed, sym, iv string, needInfo bool) {
+	reason := "loop_exit"
+	defer func() { activeDiag.info("feed.end", "feed", "reason", reason) }()
+	activeDiag.info("feed.start", "feed", "need_info", needInfo)
 	if needInfo {
 		go a.lookup(ctx, []string{sym})
 	}
 	bars, err := feed.Klines(ctx, sym, iv, 0, firstPageBars)
 	if ctx.Err() != nil {
+		reason = "canceled"
 		return
 	}
 	a.postStream(sym, nil, func() {
+		activeDiag.info("feed.first_data", "feed", "count", len(bars), "err", diagErrClass(err))
 		if err != nil && a.feeds[f.key] == f {
 			delete(a.feeds, f.key)
 		}
@@ -790,6 +802,7 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 		}
 	})
 	if err != nil {
+		reason = diagErrClass(err)
 		return
 	}
 	pause := time.Second
@@ -820,6 +833,7 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 			})
 		})
 		if ctx.Err() != nil {
+			reason = "canceled"
 			return
 		}
 		if heard {
@@ -830,6 +844,7 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 		})
 		select {
 		case <-ctx.Done():
+			reason = "canceled"
 			return
 		case <-time.After(pause):
 		}
@@ -957,8 +972,10 @@ func (a *application) loadOlder() {
 		got, err := feed.Klines(ctx, sym, iv, end, 1000)
 		a.postStream(sym, c, func() {
 			if gen != c.gen {
+				activeDiag.info("stream.stale", "feed", "gen", gen, "now", c.gen, "err", diagErrClass(err))
 				return
 			}
+			activeDiag.info("stream.applied", "feed", "gen", gen, "err", diagErrClass(err))
 			a.on(c, func() {
 				a.olderCame(got, err)
 
@@ -1868,16 +1885,21 @@ func (a *application) openSymSearch(seed string) {
 // choose shows sym on the chart from the symbol search, which closes,
 // leaving the watchlist as it is. In compare mode it overlays sym instead.
 func (a *application) choose(sym string) {
+	op := activeDiag.nextOp()
+	activeDiag.info("pick.begin", "symbol", "op", op, "tab", a.symTab, "compare", a.symSearchCompare, "pending_tab", a.pendTab != nil)
+	defer activeDiag.info("pick.end", "symbol", "op", op)
 	defer a.publishUI()
 	compare := a.symSearchCompare
 	tab := a.symTab
 	a.symSearch, a.symSearchCompare, a.symTab = false, false, -1
 	a.clearSearch()
 	if compare {
+		activeDiag.info("pick.branch", "symbol", "op", op, "branch", "compare")
 		a.addCompare(sym)
 		return
 	}
 	if ts := a.pendTab; ts != nil { // the new tab the search was asked for, made now
+		activeDiag.info("pick.branch", "symbol", "op", op, "branch", "new_tab")
 		a.pendTab = nil
 		a.addTab(*ts)
 		if sym != a.symbol {
@@ -1887,9 +1909,11 @@ func (a *application) choose(sym string) {
 		return
 	}
 	if tab >= 0 && tab < len(a.tabs) {
+		activeDiag.info("pick.branch", "symbol", "op", op, "branch", "tab", "tab", tab)
 		a.showTab(tab)
 	}
 	if sym != a.symbol {
+		activeDiag.info("pick.branch", "symbol", "op", op, "branch", "open")
 		a.openSynced(sym, a.interval)
 	}
 	if tab >= 0 { // the tab's new market is followed, as tabSymbols says

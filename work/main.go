@@ -6,6 +6,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 	_ "time/tzdata" // the zones the settings offer, on machines without Go
@@ -21,9 +22,20 @@ import (
 )
 
 func main() {
+	// The trace is installed before anything that can end the process.
+	// A failure only disables logging; it never stops the app.
+	logDir, _ := mygo.App.Path(mygo.PathLogs)
+	activeDiag = newDiag(logDir, diagLevel())
+	defer activeDiag.finish("main_return")
+	defer activeDiag.tracePanic("main")
+	activeDiag.info("run.start", "app", "goos", runtime.GOOS, "goarch", runtime.GOARCH, "log", diagLevel().String())
+	activeDiag.info("instance_lock.begin", "app")
 	if !mygo.App.RequestSingleInstanceLock() {
+		activeDiag.info("instance_lock.result", "app", "granted", false)
+		activeDiag.finish("rejected_single_instance")
 		return
 	}
+	activeDiag.info("instance_lock.result", "app", "granted", true)
 	hideAppFiles()
 	file := settingsPath()
 	// MyGo's updater asks GitHub with http.DefaultClient: the system proxy
@@ -33,6 +45,7 @@ func main() {
 	bin := market.Binance{HTTP: &http.Client{Transport: tr, Timeout: 30 * time.Second}}
 	var win *mygo.Window
 	set := loadSettings(file)
+	activeDiag.info("settings.read", "app", "state", diagFileState(file), "favorites", len(set.FavTools), "migrated", set.FavTriangleAdded)
 	applyTheme(set.Chart.Theme)
 	// Goroutines can post before WhenReady below has made win (seen on
 	// Windows); WhenReady queues them until then and runs them after it.
@@ -138,7 +151,10 @@ func main() {
 			TrafficLightPosition: &mygo.Point{X: 13, Y: trafficLightY},
 			Content:              ui.View(a.render),
 		})
-		win.OnClosed(a.shutdown)
+		win.OnClosed(func() {
+			activeDiag.info("window.close_requested", "window")
+			a.shutdown()
+		})
 		// F11 and the 工具 menu toggle the real window; the callbacks keep
 		// the in-canvas control in step when the OS changes the state (e.g.
 		// the compositor's own full-screen shortcut).
@@ -147,7 +163,11 @@ func main() {
 		win.OnLeaveFullScreen(func() { a.post(func() { a.fullscreen = false }) })
 		a.start()
 	})
-	if err := mygo.App.Run(); err != nil {
+	activeDiag.info("ui_loop.enter", "app")
+	err := mygo.App.Run()
+	activeDiag.info("ui_loop.return", "app", "result", diagErrClass(err))
+	if err != nil {
+		activeDiag.finish("run_error")
 		os.Exit(1)
 	}
 }

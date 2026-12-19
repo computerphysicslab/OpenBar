@@ -374,7 +374,8 @@ func parseSettings(data []byte) settings {
 	if !s.FavTriangleAdded {
 		// The triangle is new: a profile saved before it had no way to name
 		// it. Add it once, next to the trend tool; taking it off later sticks.
-		if len(s.FavTools) > 0 && !slices.Contains(s.FavTools, "triangle") {
+		applied := len(s.FavTools) > 0 && !slices.Contains(s.FavTools, "triangle")
+		if applied {
 			at := slices.Index(s.FavTools, "trend") + 1 // first when there is no trend
 			out := make([]string, 0, len(s.FavTools)+1)
 			out = append(out, s.FavTools[:at]...)
@@ -383,6 +384,7 @@ func parseSettings(data []byte) settings {
 			s.FavTools = out
 		}
 		s.FavTriangleAdded = true
+		activeDiag.info("migration.fav_triangle", "settings", "applied", applied, "favorites", len(s.FavTools))
 	}
 	for _, f := range []*float64{&s.FavX, &s.FavY, &s.DrawBarX, &s.DrawBarY, &s.RealBarX, &s.RealBarY, &s.PaperBarX, &s.PaperBarY, &s.ReplayBarX, &s.ReplayBarY} {
 		*f = min(max(*f, 0), 1)

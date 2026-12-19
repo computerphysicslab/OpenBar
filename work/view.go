@@ -114,6 +114,10 @@ func (a *application) publishUI() {
 		a.autoRefreshTradeTab(a.trading.Tab)
 	}
 	a.on(a.activeCell(), func() {
+		if a.gen != a.diagPublishedGen {
+			a.diagPublishedGen = a.gen
+			activeDiag.info("ui.published", "ui", "gen", a.gen, "readers", len(a.uiReaders))
+		}
 		for _, publish := range a.uiReaders {
 			publish()
 		}
@@ -716,7 +720,14 @@ func (a *application) chartArea(t *ui.Theme, k palette) {
 		fav := modelValue(a, func() string { return strings.Join(a.set.FavTools, "|") + fmt.Sprint(a.favOn(), a.set.FavTop) })
 		// Bars arrive after the first frame. The bar needs them to show, so
 		// rebuild when they do instead of waiting for a window resize.
-		barsReady := modelValue(a, func() bool { return len(a.activeCell().bars) > 0 })
+		barsReady := modelValue(a, func() bool {
+			ready := len(a.activeCell().bars) > 0
+			if ready != a.diagBarsReady {
+				a.diagBarsReady = ready
+				activeDiag.info("bars_ready.transition", "ui", "ready", ready, "gen", a.gen)
+			}
+			return ready
+		})
 		ui.Dynamic(func() { fav.Get(); barsReady.Get(); area.Size().Get(); a.area = area.Bounds(); a.favBar(t, k) })
 		type notifications struct {
 			rows      [3]notice

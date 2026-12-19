@@ -139,6 +139,7 @@ func (a *application) pickTool(kind string) {
 	}
 	a.clearRuler()
 	a.tool = kind
+	activeDiag.info("tool.pick", "tools", "kind", kind)
 	if g, ok := a.groupOf(kind); ok && *g.last != kind {
 		*g.last = kind
 		a.save()
@@ -310,6 +311,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 	}
 	m, paneY, ok := a.mapperForPane(pane)
 	if !ok { // the pane vanished mid-gesture: cancel, do not fall back to prices
+		activeDiag.warn("gesture.pane_lost", "drawing", "main_pane", pane == "")
 		a.drag, a.dragPaneID, a.creating = dragNone, "", nil
 		return true
 	}
@@ -333,6 +335,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 		if ev.Button != 0 || !inPlot {
 			return false
 		}
+		activeDiag.info("gesture.begin", "drawing", "tool", a.tool, "pane", pane != "")
 		if a.tool == "brush" { // a stroke from the press, where the pointer goes
 			d := a.newDrawing("brush", a.newID(), 0)
 			d.PaneID = pane
@@ -454,6 +457,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 			return false
 		}
 	case ui.PointerRelease, ui.PointerCancel:
+		activeDiag.info("gesture.end", "drawing", "kind", int(ev.Kind), "drag", int(a.drag))
 		switch {
 		case a.creating != nil && a.creating.Kind == "brush":
 			if d := a.creating; ev.Kind != ui.PointerCancel {
