@@ -714,7 +714,10 @@ func (a *application) chartArea(t *ui.Theme, k palette) {
 		// Over all the charts, once: the bar of favorite tools and the
 		// notices of the indicators folder.
 		fav := modelValue(a, func() string { return strings.Join(a.set.FavTools, "|") + fmt.Sprint(a.favOn(), a.set.FavTop) })
-		ui.Dynamic(func() { fav.Get(); area.Size().Get(); a.area = area.Bounds(); a.favBar(t, k) })
+		// Bars arrive after the first frame. The bar needs them to show, so
+		// rebuild when they do instead of waiting for a window resize.
+		barsReady := modelValue(a, func() bool { return len(a.activeCell().bars) > 0 })
+		ui.Dynamic(func() { fav.Get(); barsReady.Get(); area.Size().Get(); a.area = area.Bounds(); a.favBar(t, k) })
 		type notifications struct {
 			rows      [3]notice
 			saveError string

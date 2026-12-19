@@ -130,8 +130,8 @@ func TestMoveTheBar(t *testing.T) {
 	}
 }
 
-// Settings from before the bar get the default favorites; an emptied list
-// stays empty; tools OpenBar does not have are dropped.
+// Settings from before the bar get the default favorites (with the triangle);
+// an emptied list stays empty; tools OpenBar does not have are dropped.
 func TestFavoritesInTheSettings(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "settings.json")
@@ -143,7 +143,7 @@ func TestFavoritesInTheSettings(t *testing.T) {
 	if s := loadSettings(file); s.FavBar || len(s.FavTools) != 0 {
 		t.Fatalf("emptied: %v %v", s.FavBar, s.FavTools)
 	}
-	os.WriteFile(file, []byte(`{"FavTools":["trend","nope","trend","fib"],"FavX":7,"FavY":-1}`), 0o644)
+	os.WriteFile(file, []byte(`{"FavTools":["trend","nope","trend","fib"],"FavTriangleAdded":true,"FavX":7,"FavY":-1}`), 0o644)
 	if s := loadSettings(file); !slices.Equal(s.FavTools, []string{"trend", "fib"}) || s.FavX != 1 || s.FavY != 0 {
 		t.Fatalf("damaged: %v %v %v", s.FavTools, s.FavX, s.FavY)
 	}
@@ -332,7 +332,7 @@ func TestStarTheRuler(t *testing.T) {
 		t.Fatalf("the ruler drew %+v", ds)
 	}
 	file := filepath.Join(t.TempDir(), "settings.json")
-	os.WriteFile(file, []byte(`{"FavTools":["trend","measure"]}`), 0o644)
+	os.WriteFile(file, []byte(`{"FavTools":["trend","measure"],"FavTriangleAdded":true}`), 0o644)
 	if s := loadSettings(file); !slices.Equal(s.FavTools, []string{"trend", "measure"}) {
 		t.Fatalf("loaded %v", s.FavTools)
 	}
@@ -376,4 +376,32 @@ func absDiff(a, b uint8) int {
 		return int(a - b)
 	}
 	return int(b - a)
+}
+
+// The floating bar needs the chart's bars to show. They arrive after the
+// first frame, so the bar must follow them without a window resize.
+func TestFavBarAppearsWhenBarsArrive(t *testing.T) {
+	a := testApp()
+	a.bars, a.activeCell().bars = nil, nil
+	tt := newTester(a, true)
+	if _, ok := tt.Find("常用 趋势线"); ok {
+		t.Fatal("the favorites bar shows before any bars arrived")
+	}
+	a.bars = fakeBars(600, 3_600_000)
+	a.activeCell().bars = a.bars
+	a.publishUI()
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("常用 趋势线"); !ok {
+		t.Fatal("the favorites bar needs a window resize to appear")
+	}
+}
+
+// A profile saved before the triangle existed gets it on the bar once.
+func TestOldProfileShowsTriangleOnFavBar(t *testing.T) {
+	a := testAppFrom(parseSettings([]byte(`{"FavTools":["trend","hline"]}`)))
+	tt := newTester(a, true)
+	if _, ok := tt.Find("常用 三角形"); !ok {
+		t.Fatalf("the migrated triangle is missing from the bar: %v", a.set.FavTools)
+	}
 }

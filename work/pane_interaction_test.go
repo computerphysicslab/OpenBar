@@ -94,16 +94,22 @@ func TestPaneTrendHoverAndDragSecondGrip(t *testing.T) {
 	}
 }
 
-// A fresh profile has the triangle on the favorites bar; a saved custom
-// list is never rewritten.
-func TestTriangleDefaultFavoritePreservesCustomList(t *testing.T) {
+// A fresh profile has the triangle on the favorites bar, and so does an
+// older profile that was saved before the tool existed. Once added, a
+// custom list the user changed is never rewritten.
+func TestTriangleFavoriteMigration(t *testing.T) {
 	want := []string{"trend", "triangle", "hline", "rect", "fib", "long", "short"}
 	if got := parseSettings([]byte("{}")).FavTools; !slices.Equal(got, want) {
 		t.Fatalf("default favorites %v, want %v", got, want)
 	}
-	custom := parseSettings([]byte(`{"FavTools":["trend","hline"]}`))
+	old := parseSettings([]byte(`{"FavTools":["trend","hline"]}`))
+	wantOld := []string{"trend", "triangle", "hline"}
+	if !slices.Equal(old.FavTools, wantOld) {
+		t.Fatalf("old favorites %v, want %v", old.FavTools, wantOld)
+	}
+	custom := parseSettings([]byte(`{"FavTools":["trend","hline"],"FavTriangleAdded":true}`))
 	if slices.Contains(custom.FavTools, "triangle") || len(custom.FavTools) != 2 {
-		t.Fatalf("a saved list was changed: %v", custom.FavTools)
+		t.Fatalf("a migrated custom list was changed: %v", custom.FavTools)
 	}
 }
 
