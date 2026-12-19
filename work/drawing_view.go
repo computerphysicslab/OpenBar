@@ -47,7 +47,7 @@ type toolGroup struct {
 
 func (a *application) toolGroups() []toolGroup {
 	return []toolGroup{
-		{"line", "更多线条工具", "趋势线、射线、水平线和垂直线", []string{"trend", "ray", "hline", "hray", "vline"}, &a.set.LineTool, &a.lineMenu},
+		{"line", "更多线条工具", "趋势线、射线、水平线、垂直线和三角形", []string{"trend", "ray", "hline", "hray", "vline", "triangle"}, &a.set.LineTool, &a.lineMenu},
 		{"proj", "更多预测和测量工具", "盈亏比、价格区间、锚定 VWAP 和固定范围成交量分布", []string{"long", "short", "range", "avwap", "vprange"}, &a.set.ProjTool, &a.projMenu},
 		{"brush", "更多画笔工具", "画笔和路径", []string{"brush", "path"}, &a.set.BrushTool, &a.brushMenu},
 		{"fib", "更多斐波那契工具", "斐波那契回撤、通道和江恩箱", []string{"fib", "fib_channel", "gann_box"}, &a.set.FibTool, &a.fibMenu},

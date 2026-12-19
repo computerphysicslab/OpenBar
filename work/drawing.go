@@ -103,6 +103,7 @@ const manyPoints = -1
 var drawTools = []drawTool{
 	{"trend", "趋势线", 2, svg("<path d='M4.4 11.6 11.6 4.4'/><circle cx='3.4' cy='12.6' r='1.4'/><circle cx='12.6' cy='3.4' r='1.4'/>")},
 	{"ray", "射线", 2, svg("<circle cx='3.4' cy='12.6' r='1.4'/><path d='M4.4 11.6 14 2M10 2h4v4'/>")},
+	{"triangle", "三角形", 3, svg("<path d='M8 2.5 14 13H2z'/>")},
 	{"hline", "水平线", 1, svg("<path d='M1.5 8h4.6M9.9 8h4.6'/><circle cx='8' cy='8' r='1.6'/>")},
 	{"hray", "水平射线", 1, svg("<circle cx='3.5' cy='8' r='1.6'/><path d='M5.3 8h9.2'/>")},
 	{"vline", "垂直线", 1, svg("<path d='M8 1.5v4.6M8 9.9v4.6'/><circle cx='8' cy='8' r='1.6'/>")},
@@ -378,6 +379,17 @@ func (a *application) hits(m mapper, d *drawing, x, y float32) bool {
 		ym := (y0 + y1) / 2
 		return near(l, y0, r, y0) || near(l, y1, r, y1) || near(l, y0, l, y1) || near(r, y0, r, y1) ||
 			midOn(d) && near(l, ym, r, ym)
+	case "triangle":
+		x2, y2 := m.xy(d.Pts[2])
+		if backOn(d) {
+			c1 := (x1-x0)*(y-y0) - (y1-y0)*(x-x0)
+			c2 := (x2-x1)*(y-y1) - (y2-y1)*(x-x1)
+			c3 := (x0-x2)*(y-y2) - (y0-y2)*(x-x2)
+			if c1 >= 0 && c2 >= 0 && c3 >= 0 || c1 <= 0 && c2 <= 0 && c3 <= 0 {
+				return true
+			}
+		}
+		return near(x0, y0, x1, y1) || near(x1, y1, x2, y2) || near(x2, y2, x0, y0)
 	case "range":
 		return inside(x0, y0, x1, y1)
 	case "vprange":
@@ -758,6 +770,16 @@ func (a *application) drawOne(p *ui.Painter, plot ui.Rect, m mapper, k palette, 
 			strokeLine(p, l, box.Y+box.H/2, r, box.Y+box.H/2, 1, col.Alpha(0.6), lineDashed)
 		}
 		boxText(p, d, box, textColor(d, col))
+	case "triangle":
+		x2, y2 := at(d.Pts[2])
+		if backOn(d) {
+			var shape ui.Path
+			shape.MoveTo(x0, y0).LineTo(x1, y1).LineTo(x2, y2).Close()
+			p.FillPath(&shape, backColor(d, col))
+		}
+		strokeLine(p, x0, y0, x1, y1, w, col, style)
+		strokeLine(p, x1, y1, x2, y2, w, col, style)
+		strokeLine(p, x2, y2, x0, y0, w, col, style)
 	case "fib":
 		a.drawFib(p, plot, m, d, x0, y0, x1, y1, col, w)
 	case "fib_channel":
