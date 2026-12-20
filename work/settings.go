@@ -90,9 +90,11 @@ type settings struct {
 	FavBar     bool
 	FavTop     bool
 	FavX, FavY float64
-	// FavTriangleAdded keeps the one-time addition of the triangle to an
-	// older profile's favorites: once the user takes it off, it stays off.
+	// FavTriangleAdded and FavVPRangeAdded keep the one-time addition of
+	// the new tools to an older profile's favorites: once the user takes
+	// one off, it stays off.
 	FavTriangleAdded bool `json:",omitempty"`
+	FavVPRangeAdded  bool `json:",omitempty"`
 	// DrawTools shows the column of drawing tools left of the charts,
 	// switched by 画图 beside the market's name; it starts folded away.
 	DrawTools bool `json:",omitempty"`
@@ -286,7 +288,7 @@ func defaultSettings() settings {
 		Chart:        defaultStyle(),
 		Magnet:       true,
 		AutoUpdate:   true,
-		FavTools:     []string{"trend", "triangle", "hline", "rect", "fib", "long", "short"},
+		FavTools:     []string{"trend", "triangle", "hline", "rect", "fib", "long", "short", "vprange"},
 		FavBar:       true,
 		FavX:         1,
 		FavY:         0.01,
@@ -338,6 +340,23 @@ func loadSettings(file string) settings {
 	return parseSettings(data)
 }
 
+// addFavOnce inserts kind in a non-empty list of favorites, after "after"
+// or at the end when it is absent. An emptied list stays empty.
+func addFavOnce(tools []string, kind, after string) ([]string, bool) {
+	if len(tools) == 0 || slices.Contains(tools, kind) {
+		return tools, false
+	}
+	at := slices.Index(tools, after) + 1
+	if at == 0 {
+		at = len(tools)
+	}
+	out := make([]string, 0, len(tools)+1)
+	out = append(out, tools[:at]...)
+	out = append(out, kind)
+	out = append(out, tools[at:]...)
+	return out, true
+}
+
 // parseSettings are the settings data holds, as a settings file or a
 // bundle has them; what is missing or damaged keeps its default. Data from
 // before the layouts has the one chart.
@@ -374,17 +393,17 @@ func parseSettings(data []byte) settings {
 	if !s.FavTriangleAdded {
 		// The triangle is new: a profile saved before it had no way to name
 		// it. Add it once, next to the trend tool; taking it off later sticks.
-		applied := len(s.FavTools) > 0 && !slices.Contains(s.FavTools, "triangle")
-		if applied {
-			at := slices.Index(s.FavTools, "trend") + 1 // first when there is no trend
-			out := make([]string, 0, len(s.FavTools)+1)
-			out = append(out, s.FavTools[:at]...)
-			out = append(out, "triangle")
-			out = append(out, s.FavTools[at:]...)
-			s.FavTools = out
-		}
+		added := false
+		s.FavTools, added = addFavOnce(s.FavTools, "triangle", "trend")
 		s.FavTriangleAdded = true
-		activeDiag.info("migration.fav_triangle", "settings", "applied", applied, "favorites", len(s.FavTools))
+		activeDiag.info("migration.fav_triangle", "settings", "applied", added, "favorites", len(s.FavTools))
+	}
+	if !s.FavVPRangeAdded {
+		// Same for the fixed range volume profile, after the positions.
+		added := false
+		s.FavTools, added = addFavOnce(s.FavTools, "vprange", "short")
+		s.FavVPRangeAdded = true
+		activeDiag.info("migration.fav_vprange", "settings", "applied", added, "favorites", len(s.FavTools))
 	}
 	for _, f := range []*float64{&s.FavX, &s.FavY, &s.DrawBarX, &s.DrawBarY, &s.RealBarX, &s.RealBarY, &s.PaperBarX, &s.PaperBarY, &s.ReplayBarX, &s.ReplayBarY} {
 		*f = min(max(*f, 0), 1)

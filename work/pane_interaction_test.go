@@ -94,30 +94,42 @@ func TestPaneTrendHoverAndDragSecondGrip(t *testing.T) {
 	}
 }
 
-// A fresh profile has the triangle on the favorites bar, and so does an
-// older profile that was saved before the tool existed. Once added, a
-// custom list the user changed is never rewritten.
+// Fresh profiles have both new tools on the favorites bar, and so do older
+// profiles saved before they existed. Once added, a custom list the user
+// changed is never rewritten.
 func TestTriangleFavoriteMigration(t *testing.T) {
-	want := []string{"trend", "triangle", "hline", "rect", "fib", "long", "short"}
+	want := []string{"trend", "triangle", "hline", "rect", "fib", "long", "short", "vprange"}
 	if got := parseSettings([]byte("{}")).FavTools; !slices.Equal(got, want) {
 		t.Fatalf("default favorites %v, want %v", got, want)
 	}
 	old := parseSettings([]byte(`{"FavTools":["trend","hline"]}`))
-	wantOld := []string{"trend", "triangle", "hline"}
+	wantOld := []string{"trend", "triangle", "hline", "vprange"}
 	if !slices.Equal(old.FavTools, wantOld) {
 		t.Fatalf("old favorites %v, want %v", old.FavTools, wantOld)
 	}
-	custom := parseSettings([]byte(`{"FavTools":["trend","hline"],"FavTriangleAdded":true}`))
-	if slices.Contains(custom.FavTools, "triangle") || len(custom.FavTools) != 2 {
+	custom := parseSettings([]byte(`{"FavTools":["trend","hline"],"FavTriangleAdded":true,"FavVPRangeAdded":true}`))
+	if slices.Contains(custom.FavTools, "triangle") || slices.Contains(custom.FavTools, "vprange") || len(custom.FavTools) != 2 {
 		t.Fatalf("a migrated custom list was changed: %v", custom.FavTools)
 	}
 }
 
-// A fresh profile shows the triangle on the favorites bar.
+// A fresh profile shows both new tools on the favorites bar.
 func TestTriangleOnTheDefaultFavBar(t *testing.T) {
 	a := testApp()
 	tt := newTester(a, true)
-	if _, ok := tt.Find("常用 三角形"); !ok {
-		t.Fatal("the triangle is not on the favorites bar")
+	for _, label := range []string{"常用 三角形", "常用 固定范围成交量分布"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("%q is not on the favorites bar", label)
+		}
+	}
+}
+
+// The user's profile has the drawing column folded away: the fixed range
+// volume profile must still be reachable from the favorites bar.
+func TestVPRangeOnSavedProfileFavBar(t *testing.T) {
+	a := testAppFrom(parseSettings([]byte(`{"FavTools":["trend","triangle","hline","rect","fib","long","short"],"FavTriangleAdded":true}`)))
+	tt := newTester(a, true)
+	if _, ok := tt.Find("常用 固定范围成交量分布"); !ok {
+		t.Fatalf("the profile did not gain vprange: %v", a.set.FavTools)
 	}
 }

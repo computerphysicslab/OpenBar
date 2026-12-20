@@ -136,14 +136,14 @@ func TestFavoritesInTheSettings(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "settings.json")
 	os.WriteFile(file, []byte(`{"Symbol":"ETHUSDT"}`), 0o644)
-	if s := loadSettings(file); !s.FavBar || len(s.FavTools) != 7 || s.FavX != 1 {
+	if s := loadSettings(file); !s.FavBar || len(s.FavTools) != 8 || s.FavX != 1 {
 		t.Fatalf("old settings: %v %v %v", s.FavBar, s.FavTools, s.FavX)
 	}
 	os.WriteFile(file, []byte(`{"FavTools":[],"FavBar":false}`), 0o644)
 	if s := loadSettings(file); s.FavBar || len(s.FavTools) != 0 {
 		t.Fatalf("emptied: %v %v", s.FavBar, s.FavTools)
 	}
-	os.WriteFile(file, []byte(`{"FavTools":["trend","nope","trend","fib"],"FavTriangleAdded":true,"FavX":7,"FavY":-1}`), 0o644)
+	os.WriteFile(file, []byte(`{"FavTools":["trend","nope","trend","fib"],"FavTriangleAdded":true,"FavVPRangeAdded":true,"FavX":7,"FavY":-1}`), 0o644)
 	if s := loadSettings(file); !slices.Equal(s.FavTools, []string{"trend", "fib"}) || s.FavX != 1 || s.FavY != 0 {
 		t.Fatalf("damaged: %v %v %v", s.FavTools, s.FavX, s.FavY)
 	}
@@ -332,7 +332,7 @@ func TestStarTheRuler(t *testing.T) {
 		t.Fatalf("the ruler drew %+v", ds)
 	}
 	file := filepath.Join(t.TempDir(), "settings.json")
-	os.WriteFile(file, []byte(`{"FavTools":["trend","measure"],"FavTriangleAdded":true}`), 0o644)
+	os.WriteFile(file, []byte(`{"FavTools":["trend","measure"],"FavTriangleAdded":true,"FavVPRangeAdded":true}`), 0o644)
 	if s := loadSettings(file); !slices.Equal(s.FavTools, []string{"trend", "measure"}) {
 		t.Fatalf("loaded %v", s.FavTools)
 	}
@@ -401,7 +401,9 @@ func TestFavBarAppearsWhenBarsArrive(t *testing.T) {
 func TestOldProfileShowsTriangleOnFavBar(t *testing.T) {
 	a := testAppFrom(parseSettings([]byte(`{"FavTools":["trend","hline"]}`)))
 	tt := newTester(a, true)
-	if _, ok := tt.Find("常用 三角形"); !ok {
-		t.Fatalf("the migrated triangle is missing from the bar: %v", a.set.FavTools)
+	for _, label := range []string{"常用 三角形", "常用 固定范围成交量分布"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("%q is missing from the bar: %v", label, a.set.FavTools)
+		}
 	}
 }
