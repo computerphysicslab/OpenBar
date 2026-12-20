@@ -418,6 +418,8 @@ func TestFixedRangeVolumeProfile(t *testing.T) {
 	if len(ds) != 1 || ds[0].Kind != "vprange" || ds[0].Pts[0].T != m.bars[i0].T || ds[0].Pts[1].T != m.bars[i1].T {
 		t.Fatalf("drawn: %+v", ds)
 	}
+	// The POC/VAH/VAL lines are opt-in: enable the switch this test checks.
+	ds[0].FRVPLabels = true
 	want := computeVPVR(m.bars[i0:i1+1], 24, 70)
 
 	// Off it, a click clears the selection; on it, selects it again.

@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"candle/market"
@@ -385,12 +387,82 @@ func TestFRVPDPOCUI(t *testing.T) {
 	a.openDrawing(drawings(a)[0].ID)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Find("两点固定范围。要跟随最新K线，请使用 VPVR → 输入。"); !ok {
-		t.Fatal("the pointer note is missing from the drawing settings")
+	if _, ok := tt.Find("打开 VPVR 输入设置…"); !ok {
+		t.Fatal("the VPVR shortcut is missing from the drawing settings")
 	}
 	click(t, tt, "显示从起点到每根K线的累计POC")
 	click(t, tt, "确认")
 	if !drawings(a)[0].FRVPDPOC {
 		t.Fatal("the cumulative POC switch was not saved")
+	}
+}
+
+// The levels switch really hides POC/VAH/VAL lines, not just their names.
+func TestFixedRangeLevelsOffOn(t *testing.T) {
+	a, tt := drawApp(t)
+	a.view.spacing = 10
+	tt.Frame()
+	tt.Frame()
+	m := a.mapper()
+	n := len(m.bars)
+	i0, i1 := n-60, n-20
+	x0, x1 := m.v.x(i0, m.w, n), m.v.x(i1, m.w, n)
+	clickTool(t, tt, "固定范围成交量分布")
+	clickPlot(tt, a, x0, 200)
+	clickPlot(tt, a, x1, 260)
+	want := computeVPVR(m.bars[i0:i1+1], 24, 70)
+	orangePOC := func(x float32) bool {
+		img := tt.Image()
+		wx, wy := win(a, x, m.y(want.POC))
+		for dy := -1; dy <= 1; dy++ {
+			if near8(img.RGBAAt(int(wx), int(wy)+dy), mygostyle.Color(hx("#ff9800")), 40) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, x := range []float32{(x0 + x1) / 2, x1 - 4} {
+		if orangePOC(x) {
+			t.Fatalf("POC still painted with the levels switch off at %v", x)
+		}
+	}
+	drawings(a)[0].FRVPLabels = true
+	a.cell.repaintData()
+	tt.Frame()
+	tt.Frame()
+	for _, x := range []float32{(x0 + x1) / 2, x1 - 4} {
+		if !orangePOC(x) {
+			t.Fatalf("POC missing with the levels switch on at %v", x)
+		}
+	}
+}
+
+// The shortcut in the drawing settings reaches VPVR's Inputs, reusing an
+// existing indicator or adding one, and leaves the drawing untouched.
+func TestOpenVPVRInputsFromDrawing(t *testing.T) {
+	a, tt := drawApp(t)
+	a.file = filepath.Join(t.TempDir(), "settings.json")
+	clickTool(t, tt, "固定范围成交量分布")
+	clickPlot(tt, a, 300, 300)
+	clickPlot(tt, a, 400, 320)
+	drawn := drawings(a)[0]
+	a.openDrawing(drawn.ID)
+	tt.Frame()
+	tt.Frame()
+	click(t, tt, "打开 VPVR 输入设置…")
+	tt.Frame()
+	tt.Frame()
+	if a.drawDialog || !a.indDialog || a.indTab != 0 {
+		t.Fatalf("dialogs: drawing=%v indicator=%v tab=%d", a.drawDialog, a.indDialog, a.indTab)
+	}
+	ind := a.indicatorByID(a.indEdit)
+	if ind == nil || ind.Kind != "vpvr" {
+		t.Fatalf("opened %+v", ind)
+	}
+	if _, ok := tt.Find("锚定到最后一根K线"); !ok {
+		t.Fatal("the anchor switch is not visible on the Inputs page")
+	}
+	if got := drawings(a)[0]; got.ID != drawn.ID || !slices.Equal(got.Pts, drawn.Pts) {
+		t.Fatalf("the drawing changed: %+v", got)
 	}
 }

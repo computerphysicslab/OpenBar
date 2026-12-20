@@ -566,7 +566,8 @@ type profileLook struct {
 	pocW, vaW         float32
 	widthPct          float64
 	showVA, right     bool
-	pocStyle          int // the POC line's: lineSolid, lineDashed, lineDotted
+	pocStyle          int  // the POC line's: lineSolid, lineDashed, lineDotted
+	hidePOC           bool // false keeps the POC line, as every other caller expects
 }
 
 // paintProfile paints prof across area: the Value Area band, the stacked
@@ -635,11 +636,13 @@ func paintProfile(p *ui.Painter, prof vpvrProfile, area ui.Rect, y func(float64)
 			}
 		}
 	}
-	if yPOC := mid(y(prof.POC)); yPOC >= area.Y && yPOC <= area.Y+area.H {
-		if look.pocStyle == lineSolid {
-			p.Line(left, yPOC, right, yPOC, look.pocW, look.poc)
-		} else {
-			strokeLine(p, left, yPOC, right, yPOC, look.pocW, look.poc, look.pocStyle)
+	if !look.hidePOC {
+		if yPOC := mid(y(prof.POC)); yPOC >= area.Y && yPOC <= area.Y+area.H {
+			if look.pocStyle == lineSolid {
+				p.Line(left, yPOC, right, yPOC, look.pocW, look.poc)
+			} else {
+				strokeLine(p, left, yPOC, right, yPOC, look.pocW, look.poc, look.pocStyle)
+			}
 		}
 	}
 }
@@ -851,9 +854,10 @@ func (a *application) drawFixedRange(p *ui.Painter, plot ui.Rect, m mapper, k pa
 	y := func(price float64) float32 { return plot.Y + m.y(price) }
 	mid := func(v float32) float32 { return midPixel(v, s) }
 	snap := func(v float32) float32 { return float32(math.Round(float64(v*s))) / s }
+	levels := d.FRVPLabels
 	paintProfile(p, l.prof, area, y, 1/s, mid, snap, profileLook{
 		up: mygostyle.Hex(barUp), down: mygostyle.Hex(barDown), poc: drawColor(d, k), va: mygostyle.Hex("#2962ff"),
-		pocW: lineWidth(d), vaW: 1, widthPct: float64(l.opts.widthPct), showVA: true, pocStyle: d.Style,
+		pocW: lineWidth(d), vaW: 1, widthPct: float64(l.opts.widthPct), showVA: levels, hidePOC: !levels, pocStyle: d.Style,
 	})
 	if len(l.DPOC) > 0 {
 		p.Clip(plot, 0, func() {
@@ -867,6 +871,38 @@ func (a *application) drawFixedRange(p *ui.Painter, plot ui.Rect, m mapper, k pa
 	for _, lv := range l.Levels {
 		label(p, area.X+area.W+4, area.Y+lv.Y, span(lv.Kind, float32(a.set.Chart.TextSize), ink, 600), alignStart)
 	}
+}
+
+// openVPVRInputsFromDrawing is the drawing settings' shortcut to the real
+// anchor: reuse the chart's VPVR indicator, or add one, then open its Inputs
+// where the follow-latest-bar switch lives. The drawing itself is untouched.
+func (a *application) openVPVRInputsFromDrawing() {
+	k, ok := kindOf("vpvr")
+	if !ok {
+		return
+	}
+	id := int64(0)
+	for i := range a.indicators {
+		if a.indicators[i].Kind == "vpvr" {
+			id = a.indicators[i].ID
+			break
+		}
+	}
+	if id == 0 {
+		a.addIndicator(k)
+		for i := range a.indicators {
+			if a.indicators[i].Kind == "vpvr" {
+				id = a.indicators[i].ID
+				break
+			}
+		}
+	}
+	if id == 0 {
+		return
+	}
+	a.closeDrawing(true)
+	a.openIndicator(id)
+	a.indTab = 0 // 输入, after openIndicator's initialisation
 }
 
 // drawFRVPDPOC is a visual layer only: the cumulative POC of each bar in the
