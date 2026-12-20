@@ -205,8 +205,8 @@ func TestRenderDeriveCache(t *testing.T) {
 		t.Fatal("stale compare projection")
 	}
 	profile := a.vpvrProfile(ind, 2, last)
-	rows, va, _, _ := vpvrParams(ind)
-	if want := computeVPVR(a.bars[2:], rows, va); !slices.Equal(profile.Bins, want.Bins) {
+	st := vpvrParams(ind)
+	if want := computeVPVR(a.bars[2:], st.rows, st.vaPct); !slices.Equal(profile.Bins, want.Bins) {
 		t.Fatal("stale volume profile")
 	}
 	if next := series.drawingObjects(); next == objects || !slices.Equal(next.lines, series.vm.Lines()) {

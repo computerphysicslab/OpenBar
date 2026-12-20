@@ -636,6 +636,12 @@ var en = map[string]string{
 	"宽度":                     "Width",
 	"水平标签":                   "Level labels",
 	"显示 POC / VAH / VAL 水平线": "Show POC / VAH / VAL levels",
+	"显示发展中 POC":              "Show developing POC",
+	"锚定到最后一根K线":              "Anchor to latest bar",
+	"已锚定":                    "Anchored",
+	"锚定范围不可用":                "Anchored range unavailable",
+	"等待锚定":                   "Waiting to anchor",
+	"锚定于其他品种或周期":             "Anchored to another symbol or timeframe",
 
 	// The indicators shipped as Pine scripts: their names, inputs and lines.
 	"ADX 平滑":         "ADX smoothing",

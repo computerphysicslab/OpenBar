@@ -186,6 +186,8 @@ var indKinds = []indKind{
 			pnum("价值区 %", 70, 10, 100, 1),
 			pnum("宽度 %", 30, 10, 60, 5),
 			{name: "显示价值区", def: 1, kind: paramBool},
+			{name: "显示发展中 POC", def: 0, kind: paramBool},
+			{name: "锚定到最后一根K线", def: 0, kind: paramBool},
 		},
 		plots: []plotDef{
 			{name: "成交量", color: barUp, down: barDown, style: plotVolume},
@@ -248,6 +250,10 @@ type indicator struct {
 	// DrawColors are the drawing objects' colors by layer key ("boxes",
 	// "labels", "lines", "tables", "hline:0"…); unset, the script's.
 	DrawColors map[string]hexColor `json:",omitempty"`
+	// VPVRAnchor freezes a volume profile's range of bars. A pointer keeps
+	// "not anchored" distinct from a zero timestamp.
+	VPVRAnchor *vpvrAnchor `json:",omitempty"`
+
 	// NoLabels hides its newest values on the axes, as TradingView's last
 	// value label switch does.
 	NoLabels bool `json:",omitempty"`

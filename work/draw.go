@@ -581,6 +581,7 @@ type chartRenderState struct {
 	paints       uint64
 	anchors      map[int64]avwapMemo
 	profiles     map[int64]vpvrMemo
+	dpoc         map[int64]dpocMemo
 	frvpProfiles map[int64]frvpMemo
 	compares     []projectedCompare
 }
@@ -995,7 +996,7 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 			}
 			i = j + 1
 		}
-		a.drawVPVR(p, plot, bars, from, to, y, px, mid, snap)
+		a.drawVPVR(p, plot, bars, from, to, xAt, y, px, mid, snap)
 		a.drawGEXBands(p, plot, y, k)
 		a.drawUnderlays(canvas{p: p, r: plot, x: xAt, y: y, from: from, to: to, bw: bw, px: px, sp: v.spacing, mid: mid, k: k, main: true})
 		a.drawLiqMap(p, plot, bars, xAt, v.spacing, y)

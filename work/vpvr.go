@@ -2,10 +2,12 @@ package main
 
 import (
 	"math"
+	"sort"
 
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"candle/lang"
 	"candle/market"
 )
 
@@ -26,30 +28,39 @@ type vpvrProfile struct {
 	MaxVol, TotalVol       float64
 }
 
-// computeVPVR divides [minL, maxH] of bars into rows equal price bins,
-// allocates each bar's volume proportionally across the bins its [L, H] spans,
-// finds the Point of Control (POC), and expands the Value Area around the POC
-// until at least vaPct percent of total volume is covered.
-func computeVPVR(bars []market.Bar, rows int, vaPct float64) vpvrProfile {
-	if len(bars) == 0 || rows <= 0 {
-		return vpvrProfile{}
-	}
-	vaPct = min(max(vaPct, 0), 100)
+// vpvrAnchor freezes a volume profile's range by time identity, not index.
+// Both ends must still be present in the loaded series for it to apply.
+type vpvrAnchor struct {
+	FirstT, LastT  int64
+	Symbol, Period string
+}
 
-	minL, maxH := bars[0].L, bars[0].H
+// vpvrSettings are the VPVR indicator's inputs, with the latest two
+// optional switches read as false when an older profile has no value.
+type vpvrSettings struct {
+	rows                 int
+	vaPct, widthPct      float64
+	showVA, dpoc, anchor bool
+}
+
+// vpvrGridFor is the price grid computeVPVR uses for a set of bars: the
+// lowest low, the highest high and one row's height.
+func vpvrGridFor(bars []market.Bar, rows int) (minL, maxH, step float64, ok bool) {
+	if len(bars) == 0 || rows <= 0 {
+		return 0, 0, 0, false
+	}
+	minL, maxH = bars[0].L, bars[0].H
 	for _, b := range bars[1:] {
-		if b.L < minL {
-			minL = b.L
-		}
-		if b.H > maxH {
-			maxH = b.H
-		}
+		minL, maxH = min(minL, b.L), max(maxH, b.H)
 	}
 	if minL >= maxH || math.IsNaN(minL) || math.IsNaN(maxH) {
-		return vpvrProfile{}
+		return 0, 0, 0, false
 	}
+	return minL, maxH, (maxH - minL) / float64(rows), true
+}
 
-	step := (maxH - minL) / float64(rows)
+// vpvrMakeBins lays rows out on that grid; the last row ends exactly at maxH.
+func vpvrMakeBins(minL, maxH, step float64, rows int) []vpvrBin {
 	bins := make([]vpvrBin, rows)
 	bins[0].Lo = minL
 	for i := range rows {
@@ -62,71 +73,97 @@ func computeVPVR(bars []market.Bar, rows int, vaPct float64) vpvrProfile {
 			bins[i].Hi = minL + float64(i+1)*step
 		}
 	}
+	return bins
+}
 
-	for _, b := range bars {
-		if b.V <= 0 || math.IsNaN(b.V) {
+// vpvrAddBar spreads one bar's volume across the bins its [L,H] covers, in
+// proportion to the overlap. Shared with the developing POC so every prefix
+// uses exactly the final profile's rules.
+func vpvrAddBar(bins []vpvrBin, b market.Bar, minL, step float64) {
+	rows := len(bins)
+	if rows == 0 || b.V <= 0 || math.IsNaN(b.V) {
+		return
+	}
+	up := b.C >= b.O
+	if b.H <= b.L {
+		idx := min(max(int(math.Floor((b.C-minL)/step)), 0), rows-1)
+		if up {
+			bins[idx].Up += b.V
+		} else {
+			bins[idx].Down += b.V
+		}
+		return
+	}
+	i0 := min(max(int(math.Floor((b.L-minL)/step)), 0), rows-1)
+	i1 := min(max(int(math.Floor((b.H-minL)/step)), 0), rows-1)
+	for i0 > 0 && b.L < bins[i0].Lo {
+		i0--
+	}
+	for i0 < rows-1 && b.L >= bins[i0].Hi {
+		i0++
+	}
+	for i1 < rows-1 && b.H > bins[i1].Hi {
+		i1++
+	}
+	for i1 > i0 && b.H <= bins[i1].Lo {
+		i1--
+	}
+	if i0 == i1 {
+		if up {
+			bins[i0].Up += b.V
+		} else {
+			bins[i0].Down += b.V
+		}
+		return
+	}
+	span := b.H - b.L
+	for k := i0; k <= i1; k++ {
+		lo, hi := max(b.L, bins[k].Lo), min(b.H, bins[k].Hi)
+		if hi <= lo {
 			continue
 		}
-		up := b.C >= b.O
-		if b.H <= b.L {
-			idx := min(max(int(math.Floor((b.C-minL)/step)), 0), rows-1)
-			if up {
-				bins[idx].Up += b.V
-			} else {
-				bins[idx].Down += b.V
-			}
-			continue
-		}
-		i0 := min(max(int(math.Floor((b.L-minL)/step)), 0), rows-1)
-		i1 := min(max(int(math.Floor((b.H-minL)/step)), 0), rows-1)
-		for i0 > 0 && b.L < bins[i0].Lo {
-			i0--
-		}
-		for i0 < rows-1 && b.L >= bins[i0].Hi {
-			i0++
-		}
-		for i1 < rows-1 && b.H > bins[i1].Hi {
-			i1++
-		}
-		for i1 > i0 && b.H <= bins[i1].Lo {
-			i1--
-		}
-		if i0 == i1 {
-			if up {
-				bins[i0].Up += b.V
-			} else {
-				bins[i0].Down += b.V
-			}
-			continue
-		}
-		span := b.H - b.L
-		for k := i0; k <= i1; k++ {
-			lo := max(b.L, bins[k].Lo)
-			hi := min(b.H, bins[k].Hi)
-			if hi <= lo {
-				continue
-			}
-			v := b.V * ((hi - lo) / span)
-			if up {
-				bins[k].Up += v
-			} else {
-				bins[k].Down += v
-			}
+		v := b.V * ((hi - lo) / span)
+		if up {
+			bins[k].Up += v
+		} else {
+			bins[k].Down += v
 		}
 	}
+}
 
-	var totalVol, maxVol float64
-	pocIdx := 0
-	midIdx := float64(rows-1) / 2
+// vpvrTotals fills each bin's total and picks the POC, breaking ties toward
+// the middle row exactly as before.
+func vpvrTotals(bins []vpvrBin) (total, maxVol float64, pocIdx int, ok bool) {
+	midIdx := float64(len(bins)-1) / 2
 	for i := range bins {
 		bins[i].Total = bins[i].Up + bins[i].Down
-		totalVol += bins[i].Total
+		total += bins[i].Total
 		if bins[i].Total > maxVol || (bins[i].Total == maxVol && math.Abs(float64(i)-midIdx) < math.Abs(float64(pocIdx)-midIdx)) {
-			maxVol = bins[i].Total
-			pocIdx = i
+			maxVol, pocIdx = bins[i].Total, i
 		}
 	}
-	if totalVol <= 0 {
+	return total, maxVol, pocIdx, total > 0
+}
+
+// computeVPVR divides [minL, maxH] of bars into rows equal price bins,
+// allocates each bar's volume proportionally across the bins its [L, H] spans,
+// finds the Point of Control (POC), and expands the Value Area around the POC
+// until at least vaPct percent of total volume is covered.
+func computeVPVR(bars []market.Bar, rows int, vaPct float64) vpvrProfile {
+	if len(bars) == 0 || rows <= 0 {
+		return vpvrProfile{}
+	}
+	vaPct = min(max(vaPct, 0), 100)
+	minL, maxH, step, ok := vpvrGridFor(bars, rows)
+	if !ok {
+		return vpvrProfile{}
+	}
+	bins := vpvrMakeBins(minL, maxH, step, rows)
+	for _, b := range bars {
+		vpvrAddBar(bins, b, minL, step)
+	}
+	totalVol, maxVol, pocIdx, ok := vpvrTotals(bins)
+	if !ok {
 		return vpvrProfile{}
 	}
 
@@ -181,21 +218,27 @@ func computeVPVR(bars []market.Bar, rows int, vaPct float64) vpvrProfile {
 	}
 }
 
-func vpvrParams(ind *indicator) (rows int, vaPct, widthPct float64, showVA bool) {
-	rows, vaPct, widthPct, showVA = 24, 70, 30, true
+func vpvrParams(ind *indicator) vpvrSettings {
+	s := vpvrSettings{rows: 24, vaPct: 70, widthPct: 30, showVA: true}
 	if len(ind.Params) > 0 {
-		rows = max(iparam(ind.Params, 0), 1)
+		s.rows = max(iparam(ind.Params, 0), 1)
 	}
 	if len(ind.Params) > 1 {
-		vaPct = ind.Params[1]
+		s.vaPct = ind.Params[1]
 	}
 	if len(ind.Params) > 2 {
-		widthPct = ind.Params[2]
+		s.widthPct = ind.Params[2]
 	}
 	if len(ind.Params) > 3 {
-		showVA = ind.Params[3] != 0
+		s.showVA = ind.Params[3] != 0
 	}
-	return rows, vaPct, widthPct, showVA
+	if len(ind.Params) > 4 {
+		s.dpoc = ind.Params[4] != 0
+	}
+	if len(ind.Params) > 5 {
+		s.anchor = ind.Params[5] != 0
+	}
+	return s
 }
 
 // visibleSpan is the range of bars currently in sight on the active cell's plot.
@@ -221,10 +264,181 @@ func (a *application) visibleSpan() (from, to int, ok bool) {
 	return from, to, true
 }
 
+// vpvrAnchorParam is the index of the "anchor to latest bar" input.
+const vpvrAnchorParam = 5
+
+// syncVPVRAnchor captures the frozen range when anchoring is switched on,
+// and clears it when off. Editing rows, colours or DPOC never re-captures.
+func (a *application) syncVPVRAnchor(ind *indicator) {
+	if !vpvrParams(ind).anchor {
+		ind.VPVRAnchor = nil
+		return
+	}
+	if ind.VPVRAnchor != nil {
+		return
+	}
+	if bars, _ := a.displayBars(); len(bars) > 0 {
+		if from, to, ok := a.visibleSpan(); ok {
+			ind.VPVRAnchor = vpvrCaptureAnchor(bars, to-from+1, a.symbol, a.interval)
+		}
+	}
+}
+
+// vpvrStatus says why a profile used the range it did; the legend shows it.
+type vpvrStatus int
+
+const (
+	vpvrVisible     vpvrStatus = iota // the range in sight
+	vpvrAnchored                      // the frozen range is available
+	vpvrWaiting                       // anchoring is on, but nothing was captured yet
+	vpvrOtherSeries                   // the anchor belongs to another symbol or period
+	vpvrMissing                       // one of the frozen ends is not in the series
+)
+
+// vpvrCaptureAnchor freezes the newest visibleCount bars of the loaded
+// series, by their timestamps. It captures nothing without bars.
+func vpvrCaptureAnchor(bars []market.Bar, visibleCount int, symbol, period string) *vpvrAnchor {
+	if len(bars) == 0 {
+		return nil
+	}
+	if visibleCount < 1 {
+		visibleCount = 1
+	}
+	visibleCount = min(visibleCount, len(bars))
+	return &vpvrAnchor{
+		FirstT: bars[len(bars)-visibleCount].T, LastT: bars[len(bars)-1].T,
+		Symbol: symbol, Period: period,
+	}
+}
+
+// vpvrSpan resolves the range an indicator actually profiles. Anchored ends
+// are found by timestamp: a missing end is reported, never clamped or quietly
+// replaced by the visible range.
+func vpvrSpan(ind *indicator, bars []market.Bar, from, to int, symbol, period string) (lo, hi int, status vpvrStatus) {
+	lo, hi = from, to
+	if !vpvrParams(ind).anchor {
+		return lo, hi, vpvrVisible
+	}
+	an := ind.VPVRAnchor
+	if an == nil {
+		return lo, hi, vpvrWaiting
+	}
+	if an.Symbol != symbol || an.Period != period {
+		return lo, hi, vpvrOtherSeries
+	}
+	lo = sort.Search(len(bars), func(i int) bool { return bars[i].T >= an.FirstT })
+	hi = sort.Search(len(bars), func(i int) bool { return bars[i].T > an.LastT }) - 1
+	if lo >= len(bars) || hi < 0 || hi < lo || bars[lo].T != an.FirstT || bars[hi].T != an.LastT {
+		return lo, hi, vpvrMissing
+	}
+	return lo, hi, vpvrAnchored
+}
+
+// vpvrStatusText is the legend's short note when a profile is anchored.
+func vpvrStatusText(status vpvrStatus) string {
+	switch status {
+	case vpvrAnchored:
+		return lang.T("已锚定")
+	case vpvrWaiting:
+		return lang.T("等待锚定")
+	case vpvrOtherSeries:
+		return lang.T("锚定于其他品种或周期")
+	case vpvrMissing:
+		return lang.T("锚定范围不可用")
+	}
+	return ""
+}
+
+// dpocAccum is the incremental state of a developing-POC curve. Prefixes
+// use the same grid and volume rules as computeVPVR, so the last point is
+// exactly the POC of the final profile. A grid that grows with a new high or
+// low re-bins all bars seen so far; otherwise only the new bar is added.
+type dpocAccum struct {
+	bins             []vpvrBin
+	minL, maxH, step float64
+	have             bool
+	n                int
+	points           []float64
+	check            uint64
+}
+
+// barsChecksum is a cheap content fingerprint of a prefix. It lets a cached
+// accumulator be kept across a tick or an append, but rebuilt on any change
+// inside what it already consumed.
+func barsChecksum(bars []market.Bar) uint64 {
+	var h uint64 = 1469598103934665603
+	for _, b := range bars {
+		for _, v := range []float64{float64(b.T), b.O, b.H, b.L, b.C, b.V} {
+			h ^= math.Float64bits(v)
+			h *= 1099511628211
+		}
+	}
+	return h
+}
+
+func (d *dpocAccum) grow(bars []market.Bar, rows int) {
+	if rows <= 0 {
+		return
+	}
+	if cap(d.points) < len(bars) {
+		old := d.points
+		d.points = make([]float64, len(bars))
+		copy(d.points, old[:d.n])
+	}
+	for ; d.n < len(bars); d.n++ {
+		b := bars[d.n]
+		gMin, gMax, gStep, ok := vpvrGridFor(bars[:d.n+1], rows)
+		if !ok {
+			d.points[d.n] = nan
+			continue
+		}
+		if !d.have || gMin != d.minL || gMax != d.maxH {
+			d.minL, d.maxH, d.step = gMin, gMax, gStep
+			d.bins = vpvrMakeBins(d.minL, d.maxH, d.step, rows)
+			for j := 0; j <= d.n; j++ {
+				vpvrAddBar(d.bins, bars[j], d.minL, d.step)
+			}
+			d.have = true
+		} else {
+			vpvrAddBar(d.bins, b, d.minL, d.step)
+		}
+		_, _, poc, ok := vpvrTotals(d.bins)
+		if ok {
+			d.points[d.n] = (d.bins[poc].Lo + d.bins[poc].Hi) / 2
+		} else {
+			d.points[d.n] = nan
+		}
+	}
+	d.check = barsChecksum(bars)
+	if len(d.points) > len(bars) {
+		d.points = d.points[:len(bars)]
+	}
+}
+
+func computeDevelopingPOC(bars []market.Bar, rows int) []float64 {
+	var d dpocAccum
+	d.grow(bars, rows)
+	out := make([]float64, len(bars))
+	copy(out, d.points)
+	return out
+}
+
+type dpocKey struct {
+	lo, hi, rows int
+	firstT       int64
+	anchor       vpvrAnchor
+}
+
+type dpocMemo struct {
+	key dpocKey
+	acc dpocAccum
+}
+
 type vpvrKey struct {
 	bars                barStamp
 	gen, from, to, rows int
 	vaPct               float64
+	anchor              vpvrAnchor
 }
 
 type vpvrMemo struct {
@@ -232,14 +446,49 @@ type vpvrMemo struct {
 	profile vpvrProfile
 }
 
+// vpvrDPOC returns the developing-POC curve of bars[lo:hi+1], reusing the
+// cached accumulator when the already-seen prefix is unchanged. A tick on
+// the newest bar or an append only grows it; an interior edit rebuilds it.
+func (a *application) vpvrDPOC(ind *indicator, bars []market.Bar, lo, hi int) []float64 {
+	st := vpvrParams(ind)
+	if !st.dpoc || lo < 0 || hi < lo || hi >= len(bars) {
+		return nil
+	}
+	var an vpvrAnchor
+	if ind.VPVRAnchor != nil {
+		an = *ind.VPVRAnchor
+	}
+	key := dpocKey{lo: lo, hi: hi, rows: st.rows, firstT: bars[lo].T, anchor: an}
+	state := a.renderState()
+	if saved, ok := state.dpoc[ind.ID]; ok && saved.key.lo == lo && saved.key.rows == st.rows &&
+		saved.key.firstT == key.firstT && saved.key.anchor == an && saved.acc.n <= hi-lo+1 &&
+		saved.acc.check == barsChecksum(bars[lo:lo+saved.acc.n]) {
+		saved.acc.grow(bars[lo:hi+1], st.rows)
+		saved.key = key
+		return saved.acc.points
+	}
+	var acc dpocAccum
+	acc.grow(bars[lo:hi+1], st.rows)
+	if state.dpoc == nil || len(state.dpoc) > len(a.indicators) {
+		state.dpoc = make(map[int64]dpocMemo)
+	}
+	state.dpoc[ind.ID] = dpocMemo{key, acc}
+	return acc.points
+}
+
 func (a *application) vpvrProfile(ind *indicator, from, to int) vpvrProfile {
 	bars, _ := a.displayBars()
 	if from < 0 || to < from || to >= len(bars) {
 		return vpvrProfile{}
 	}
-	rows, vaPct, _, _ := vpvrParams(ind)
+	st := vpvrParams(ind)
+	rows, vaPct := st.rows, st.vaPct
 	state := a.renderState()
-	key := vpvrKey{a.barStamp(bars), a.gen, from, to, rows, vaPct}
+	var an vpvrAnchor
+	if ind.VPVRAnchor != nil {
+		an = *ind.VPVRAnchor
+	}
+	key := vpvrKey{a.barStamp(bars), a.gen, from, to, rows, vaPct, an}
 	if saved, ok := state.profiles[ind.ID]; ok && saved.key == key {
 		return saved.profile
 	}
@@ -253,7 +502,7 @@ func (a *application) vpvrProfile(ind *indicator, from, to int) vpvrProfile {
 
 // drawVPVR draws every visible VPVR indicator behind the candles, over the
 // whole plot, its bars standing on its right edge.
-func (a *application) drawVPVR(p *ui.Painter, plot ui.Rect, bars []market.Bar, from, to int, y func(float64) float32, px float32, mid, snap func(float32) float32) {
+func (a *application) drawVPVR(p *ui.Painter, plot ui.Rect, bars []market.Bar, from, to int, x func(int) float32, y func(float64) float32, px float32, mid, snap func(float32) float32) {
 	if from < 0 || to < from || to >= len(bars) {
 		return
 	}
@@ -266,11 +515,45 @@ func (a *application) drawVPVR(p *ui.Painter, plot ui.Rect, bars []market.Bar, f
 		if !ok {
 			continue
 		}
-		_, _, widthPct, showVA := vpvrParams(ind)
-		paintProfile(p, a.vpvrProfile(ind, from, to), plot, y, px, mid, snap, profileLook{
+		st := vpvrParams(ind)
+		if st.anchor && ind.VPVRAnchor == nil {
+			a.syncVPVRAnchor(ind) // a profile restored with no bars captures on first draw
+		}
+		lo, hi, status := vpvrSpan(ind, bars, from, to, a.symbol, a.interval)
+		if status != vpvrVisible && status != vpvrAnchored || hi < lo || hi >= len(bars) {
+			continue
+		}
+		paintProfile(p, a.vpvrProfile(ind, lo, hi), plot, y, px, mid, snap, profileLook{
 			up: ind.color(k, 0), down: ind.downColor(k, 0), poc: ind.color(k, 1), va: ind.color(k, 2),
-			pocW: max(ind.width(1), float32(1.5)), vaW: ind.width(2), widthPct: widthPct, showVA: showVA, right: true,
+			pocW: max(ind.width(1), float32(1.5)), vaW: ind.width(2), widthPct: st.widthPct, showVA: st.showVA, right: true,
 		})
+		if st.dpoc {
+			points := a.vpvrDPOC(ind, bars, lo, hi)
+			if len(points) > 0 {
+				p.Clip(plot, 0, func() {
+					drawDevelopingPOC(p, x, y, lo, points, ind.color(k, 1), max(ind.width(1), float32(1)), lineSolid)
+				})
+			}
+		}
+	}
+}
+
+// drawDevelopingPOC is the POC of each successive prefix, as a line over the
+// candles in the same price scale. It cuts at NaN and never adds a second
+// price tag: its last point is the profile's POC by construction.
+func drawDevelopingPOC(p *ui.Painter, x func(int) float32, y func(float64) float32, lo int, points []float64, col mygostyle.Color, w float32, style int) {
+	var lastX, lastY float32
+	started := false
+	for i, v := range points {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			started = false
+			continue
+		}
+		x0, y0 := x(lo+i), y(v)
+		if started {
+			strokeLine(p, lastX, lastY, x0, y0, w, col, style)
+		}
+		lastX, lastY, started = x0, y0, true
 	}
 }
 

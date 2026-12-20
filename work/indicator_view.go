@@ -382,15 +382,22 @@ func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *in
 			s := a.seriesFor(ind)
 			if kind.key == "vpvr" {
 				var spans []ui.Span
-				_, _, _, showVA := vpvrParams(ind)
+				st := vpvrParams(ind)
 				pocCol, vaCol := ind.color(kind, 1), ind.color(kind, 2)
 				var prof vpvrProfile
-				if from, to, ok := a.visibleSpan(); ok {
-					prof = a.vpvrProfile(ind, from, to)
+				status := vpvrVisible
+				if bars, _ := a.displayBars(); len(bars) > 0 {
+					if from, to, ok := a.visibleSpan(); ok {
+						lo, hi, s := vpvrSpan(ind, bars, from, to, a.symbol, a.interval)
+						status = s
+						if (s == vpvrVisible || s == vpvrAnchored) && hi >= lo && hi < len(bars) {
+							prof = a.vpvrProfile(ind, lo, hi)
+						}
+					}
 				}
 				if len(prof.Bins) > 0 {
 					spans = append(spans, span("POC "+a.valueTextPrec(kind, prof.POC, ind.precision(kind)), 12, pocCol, 0))
-					if showVA {
+					if st.showVA {
 						spans = append(spans,
 							span("  VAH "+a.valueTextPrec(kind, prof.VAH, ind.precision(kind)), 12, vaCol, 0),
 							span("  VAL "+a.valueTextPrec(kind, prof.VAL, ind.precision(kind)), 12, vaCol, 0),
@@ -398,12 +405,18 @@ func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *in
 					}
 				} else {
 					spans = append(spans, span("POC —", 12, pocCol, 0))
-					if showVA {
+					if st.showVA {
 						spans = append(spans,
 							span("  VAH —", 12, vaCol, 0),
 							span("  VAL —", 12, vaCol, 0),
 						)
 					}
+				}
+				if st.dpoc {
+					spans = append(spans, span("  DPOC", 12, pocCol, 0))
+				}
+				if note := vpvrStatusText(status); note != "" {
+					spans = append(spans, span("  "+note, 12, k.muted, 0))
 				}
 				return spans
 			}
@@ -1685,7 +1698,13 @@ func (a *application) paramControl(kind *indKind, ind *indicator, id string, j i
 		on := ind.Params[j] != 0
 
 		onValue := ui.NewSignal(on)
-		ui.Checkbox(onValue, name).OnChange(func() { ind.Params[j] = map[bool]float64{true: 1, false: 0}[onValue.Peek()]; a.cell.repaintData() }).Key(key).Label(label)
+		ui.Checkbox(onValue, name).OnChange(func() {
+			ind.Params[j] = map[bool]float64{true: 1, false: 0}[onValue.Peek()]
+			if ind.Kind == "vpvr" && j == vpvrAnchorParam {
+				a.syncVPVRAnchor(ind)
+			}
+			a.cell.repaintData()
+		}).Key(key).Label(label)
 	case paramChoice:
 		a.dropdown(key, pd.opts, strconv.Itoa(int(ind.Params[j])), func(v string) {
 			ind.Params[j], _ = strconv.ParseFloat(v, 64)

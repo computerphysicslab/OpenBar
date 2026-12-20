@@ -418,10 +418,15 @@ func (a *application) overlayTags(y func(float64) float32, text func(*indicator,
 				return
 			}
 			if k.key == "vpvr" {
-				if from, to, ok := a.visibleSpan(); ok {
-					if prof := a.vpvrProfile(ind, from, to); len(prof.Bins) > 0 {
-						if yy := y(prof.POC); yy >= top && yy <= bottom {
-							tags = append(tags, axisTag{yy, text(ind, k, prof.POC), ind.color(k, 1)})
+				if bars, _ := a.displayBars(); len(bars) > 0 {
+					if from, to, ok := a.visibleSpan(); ok {
+						lo, hi, status := vpvrSpan(ind, bars, from, to, a.symbol, a.interval)
+						if status == vpvrVisible || status == vpvrAnchored {
+							if prof := a.vpvrProfile(ind, lo, hi); len(prof.Bins) > 0 {
+								if yy := y(prof.POC); yy >= top && yy <= bottom {
+									tags = append(tags, axisTag{yy, text(ind, k, prof.POC), ind.color(k, 1)})
+								}
+							}
 						}
 					}
 				}
