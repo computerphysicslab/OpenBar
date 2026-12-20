@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -341,7 +342,7 @@ func TestInsideFollowsBackground(t *testing.T) {
 	}
 
 	a, tt = drawApp(t)
-	click(t, tt, "平行通道")
+	clickTool(t, tt, "平行通道")
 	clickPlot(tt, a, 200, 300)
 	clickPlot(tt, a, 600, 200)
 	clickPlot(tt, a, 400, 150)
@@ -397,8 +398,8 @@ func TestPath(t *testing.T) {
 	a := savedApp(t)
 	a.set.Magnet = false
 	tt := newTester(a, false)
-	click(t, tt, "更多画笔工具")
-	click(t, tt, "路径")
+	clickTool(t, tt, "画笔")
+	clickTool(t, tt, "路径")
 	m := a.mapper()
 	want := []point{m.snap(200, 300, false), m.snap(320, 180, false), m.snap(460, 260, false)}
 	clickPlot(tt, a, 200, 300)
@@ -421,9 +422,13 @@ func TestPath(t *testing.T) {
 	tt.Frame()
 	// The arrowhead's barbs, back from the tip either side of the line.
 	accent := paletteFor(false).accent
+	lx, ly := m.xy(ds[0].Pts[2]) // the snapped tip, not the click's raw x/y
+	px, py := m.xy(ds[0].Pts[1])
+	dx, dy := lx-px, ly-py
+	seg := float32(math.Hypot(float64(dx), float64(dy)))
+	ux, uy := dx/seg, dy/seg
 	for _, side := range []float32{1, -1} {
-		ux, uy := float32(140)/161.25, float32(80)/161.25 // along the last line
-		bx, by := 460-ux*10.3, 260-uy*10.3
+		bx, by := lx-ux*10.3, ly-uy*10.3
 		x, y := win(a, bx-uy*6*side, by+ux*6*side)
 		if n := inkIn(tt, ui.Rect{X: x - 1.5, Y: y - 1.5, W: 3, H: 3}, accent); n == 0 {
 			t.Errorf("no barb on side %v of the arrowhead", side)

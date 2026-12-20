@@ -260,7 +260,7 @@ func TestTabDragReorders(t *testing.T) {
 		tt.Frame()
 		shot(t, tt, "tab-drag-over")
 		// No bar marks where the tab lands: the strip keeps its own colours.
-		img, strip := tt.Image(), image.Rect(0, 0, 1320, tabBarHeight)
+		img, strip := tt.Image(), image.Rect(toolsW, 0, 1320, tabBarHeight)
 		for y := strip.Min.Y; y < strip.Max.Y; y++ {
 			for x := strip.Min.X; x < strip.Max.X; x++ {
 				if near8(img.RGBAAt(x, y), paletteFor(true).accent, 12) {

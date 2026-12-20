@@ -31,14 +31,9 @@ func TestStarATool(t *testing.T) {
 	a := testApp()
 	a.set.FavTools = []string{"trend", "fib"}
 	tt := newTester(a, true)
-	tool, _ := tt.Find("平行通道")
-	corner := ui.Rect{X: tool.X + tool.W - 6, Y: tool.Y, W: 10, H: 11} // where the star goes: past the icon, below the group above's corner
-	if box := inkBox(tt.Image(), corner); box[0] > 3 || box[1] > 3 {   // the button's own edge, at most
-		t.Fatalf("a star shows before the pointer is on the tool: %v", box)
-	}
-	hover(t, tt, "平行通道")
-	if box := inkBox(tt.Image(), corner); box[0] < 7 || box[1] < 7 {
-		t.Fatalf("no star with the pointer on the tool: %v", box)
+	click(t, tt, "更多线条工具")
+	if _, ok := tt.Find("加入常用工具栏 平行通道"); !ok {
+		t.Fatal("the channel's star is missing from its group")
 	}
 	click(t, tt, "加入常用工具栏 平行通道")
 	if want := []string{"trend", "channel", "fib"}; !slices.Equal(a.set.FavTools, want) {
@@ -47,7 +42,6 @@ func TestStarATool(t *testing.T) {
 	if _, ok := tt.Find("常用 平行通道"); !ok {
 		t.Fatal("not on the bar")
 	}
-	hover(t, tt, "平行通道")
 	click(t, tt, "从常用工具栏移除 平行通道")
 	if want := []string{"trend", "fib"}; !slices.Equal(a.set.FavTools, want) {
 		t.Fatalf("favorites %v, want %v", a.set.FavTools, want)

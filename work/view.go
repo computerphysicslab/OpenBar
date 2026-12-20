@@ -266,85 +266,89 @@ func (a *application) render() {
 	})
 	symbol := modelValue(a, func() [2]string { cl := a.activeCell(); return [2]string{cl.symbol, cl.interval} })
 	tabCount := modelValue(a, func() int { return len(a.tabs) })
-	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Background(func() mygostyle.Color { return paletteState.Get().bg })).Children(func() {
-		region(func(t *ui.Theme, k palette) {
-			type strip struct {
-				count, tab int
-				market     string
-				bar        ui.TitleBar
-			}
-			ui.DynamicOn(func() strip { return strip{tabCount.Get(), layoutState.Get().tab, symbol.Get()[0], c.TitleBar().Get()} }, func(state strip) { a.tabBar(t, k, state.bar) })
-		})
-		region(func(t *ui.Theme, k palette) {
-			type toolbarSelection struct {
-				symbol [2]string
-				fold   int
-			}
-			ui.DynamicOn(func() toolbarSelection {
-				return toolbarSelection{symbol.Get(), a.foldSignal.Get()}
-			}, func(_ toolbarSelection) {
-				a.toolbar(t, k)
+	// The drawing rail is the window's left edge, full height; the top bars
+	// and the workspace live in the column to its right (TradingView-style).
+	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Gap(0), mygostyle.Padding(0)).Children(func() {
+		region(a.toolsColumn)
+		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Background(func() mygostyle.Color { return paletteState.Get().bg })).Children(func() {
+			region(func(t *ui.Theme, k palette) {
+				type strip struct {
+					count, tab int
+					market     string
+					bar        ui.TitleBar
+				}
+				ui.DynamicOn(func() strip { return strip{tabCount.Get(), layoutState.Get().tab, symbol.Get()[0], c.TitleBar().Get()} }, func(state strip) { a.tabBar(t, k, state.bar) })
 			})
-		})
-		ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Background(func() mygostyle.Color { return paletteState.Get().strip }), mygostyle.Gap(panelGap), mygostyle.Padding(panelGap, 0, 0, 0)).Children(func() {
-			ui.Show(func() bool { return panelState.Get().tools }, func() { region(a.toolsColumn) })
-			ui.Column().Style(mygostyle.Grow(1), mygostyle.Height(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Background(func() mygostyle.Color { return paletteState.Get().bg }), mygostyle.Radius(panelRound, panelRound, 0, 0)).Children(func() {
-				region(func(t *ui.Theme, k palette) {
-					ui.DynamicOn(layoutState.Get, func(_ layoutSelection) {
-						a.chartArea(t, k)
+			region(func(t *ui.Theme, k palette) {
+				type toolbarSelection struct {
+					symbol [2]string
+					fold   int
+				}
+				ui.DynamicOn(func() toolbarSelection {
+					return toolbarSelection{symbol.Get(), a.foldSignal.Get()}
+				}, func(_ toolbarSelection) {
+					a.toolbar(t, k)
+				})
+			})
+			ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Background(func() mygostyle.Color { return paletteState.Get().strip }), mygostyle.Gap(panelGap), mygostyle.Padding(panelGap, 0, 0, 0)).Children(func() {
+				ui.Column().Style(mygostyle.Grow(1), mygostyle.Height(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Background(func() mygostyle.Color { return paletteState.Get().bg }), mygostyle.Radius(panelRound, panelRound, 0, 0)).Children(func() {
+					region(func(t *ui.Theme, k palette) {
+						ui.DynamicOn(layoutState.Get, func(_ layoutSelection) {
+							a.chartArea(t, k)
+						})
+					})
+					a.syncLiqs()
+					a.strategySignalHook()
+					ui.DynamicOn(func() bool { return panelState.Get().tools }, func(bool) { region(a.bottomBar) })
+					ui.Show(func() bool { return panelState.Get().watch == "bottom" }, func() {
+						ui.DynamicOn(func() bool { return panelState.Get().fold }, func(bool) { region(a.watchBandView) })
 					})
 				})
-				a.syncLiqs()
-				a.strategySignalHook()
-				ui.DynamicOn(func() bool { return panelState.Get().tools }, func(bool) { region(a.bottomBar) })
-				ui.Show(func() bool { return panelState.Get().watch == "bottom" }, func() {
-					ui.DynamicOn(func() bool { return panelState.Get().fold }, func(bool) { region(a.watchBandView) })
+				ui.Show(func() bool { return panelState.Get().book }, func() { region(a.orderBookPanel) })
+				ui.Show(func() bool { return panelState.Get().gex }, func() { region(a.gexPanel) })
+				ui.Show(func() bool { return panelState.Get().watch == "" }, func() {
+					ui.DynamicOn(func() bool { return panelState.Get().fold }, func(bool) {
+						region(func(t *ui.Theme, k palette) { a.watchlist(t, k, watchCol) })
+					})
 				})
 			})
-			ui.Show(func() bool { return panelState.Get().book }, func() { region(a.orderBookPanel) })
-			ui.Show(func() bool { return panelState.Get().gex }, func() { region(a.gexPanel) })
-			ui.Show(func() bool { return panelState.Get().watch == "" }, func() {
-				ui.DynamicOn(func() bool { return panelState.Get().fold }, func(bool) {
-					region(func(t *ui.Theme, k palette) { a.watchlist(t, k, watchCol) })
+			a.refreshQuoteContext()
+			var cancelRefresh func()
+			var refresh func()
+			refresh = func() { a.refreshQuoteContext(); cancelRefresh = c.After(time.Minute, refresh) }
+			cancelRefresh = c.After(time.Minute, refresh)
+			ui.OnCleanup(func() { cancelRefresh() })
+			dialogs := []struct {
+				open  func() bool
+				build func(*ui.Theme, palette)
+			}{
+				{func() bool { return a.symSearch }, a.symbolSearch},
+				{func() bool { return a.ivq.open }, a.intervalQuick},
+				{func() bool { return a.alertsOpen }, a.alertsDialog},
+				{func() bool { return a.gotoOpen }, a.gotoDialog},
+				{func() bool { return a.dialog }, a.settingsDialog},
+				{func() bool { return a.indList }, a.indicatorsDialog},
+				{func() bool { return a.indDialog }, a.indicatorDialog},
+				{func() bool { return a.drawDialog }, a.drawingDialog},
+				{func() bool { return a.treeOpen }, a.treeDialog},
+				{func() bool { return a.ed != nil }, a.editorDialog},
+				{func() bool { return a.intra != nil }, a.intradayDialog},
+				{func() bool { return a.replay.sim.ReportOpen || a.set.Paper.Acct.ReportOpen }, a.paperReportDialog},
+				{func() bool { return a.stratOpen }, a.strategyDialog},
+				{func() bool { return a.autoTrade.Dialog }, a.autoDialog},
+				{func() bool { return a.scr.Open }, a.screenerDialog},
+				{func() bool { return a.mkt.Open }, a.marketMapDialog},
+				{func() bool { return a.notesOpen }, a.notesDialog},
+				{func() bool { return a.trading.Open }, a.tradingDialog},
+				{func() bool { return a.realTrade.Pending != nil || a.realTrade.Editing != nil || a.realTrade.ReportOpen }, a.realTradingDialog},
+			}
+			for _, dialog := range dialogs {
+				open := modelValue(a, dialog.open)
+				ui.DynamicOn(func() [2]bool { return [2]bool{themeState.Get().Dark, english.Get()} }, func([2]bool) {
+					ui.DynamicOn(open.Get, func(bool) { dialog.build(themeState.Peek(), paletteState.Peek()) })
 				})
-			})
+			}
 		})
-		a.refreshQuoteContext()
-		var cancelRefresh func()
-		var refresh func()
-		refresh = func() { a.refreshQuoteContext(); cancelRefresh = c.After(time.Minute, refresh) }
-		cancelRefresh = c.After(time.Minute, refresh)
-		ui.OnCleanup(func() { cancelRefresh() })
-		dialogs := []struct {
-			open  func() bool
-			build func(*ui.Theme, palette)
-		}{
-			{func() bool { return a.symSearch }, a.symbolSearch},
-			{func() bool { return a.ivq.open }, a.intervalQuick},
-			{func() bool { return a.alertsOpen }, a.alertsDialog},
-			{func() bool { return a.gotoOpen }, a.gotoDialog},
-			{func() bool { return a.dialog }, a.settingsDialog},
-			{func() bool { return a.indList }, a.indicatorsDialog},
-			{func() bool { return a.indDialog }, a.indicatorDialog},
-			{func() bool { return a.drawDialog }, a.drawingDialog},
-			{func() bool { return a.treeOpen }, a.treeDialog},
-			{func() bool { return a.ed != nil }, a.editorDialog},
-			{func() bool { return a.intra != nil }, a.intradayDialog},
-			{func() bool { return a.replay.sim.ReportOpen || a.set.Paper.Acct.ReportOpen }, a.paperReportDialog},
-			{func() bool { return a.stratOpen }, a.strategyDialog},
-			{func() bool { return a.autoTrade.Dialog }, a.autoDialog},
-			{func() bool { return a.scr.Open }, a.screenerDialog},
-			{func() bool { return a.mkt.Open }, a.marketMapDialog},
-			{func() bool { return a.notesOpen }, a.notesDialog},
-			{func() bool { return a.trading.Open }, a.tradingDialog},
-			{func() bool { return a.realTrade.Pending != nil || a.realTrade.Editing != nil || a.realTrade.ReportOpen }, a.realTradingDialog},
-		}
-		for _, dialog := range dialogs {
-			open := modelValue(a, dialog.open)
-			ui.DynamicOn(func() [2]bool { return [2]bool{themeState.Get().Dark, english.Get()} }, func([2]bool) {
-				ui.DynamicOn(open.Get, func(bool) { dialog.build(themeState.Peek(), paletteState.Peek()) })
-			})
-		}
 	})
 }
 

@@ -127,7 +127,7 @@ func TestCallout(t *testing.T) {
 func TestBrush(t *testing.T) {
 	a := savedApp(t)
 	tt := newTester(a, false)
-	click(t, tt, "画笔")
+	clickTool(t, tt, "画笔")
 	tt.ClickAt(testPoint(win(a, 200, 200)))
 	tt.Frame()
 	if len(drawings(a)) != 0 || a.creating != nil || a.tool != "brush" {
@@ -664,7 +664,7 @@ func TestWave4TopBarFits(t *testing.T) {
 func TestToolColumnFits(t *testing.T) {
 	a := testApp()
 	tt := newTester(a, false)
-	for _, label := range []string{"光标", "趋势线", "画笔", "斐波那契回撤", "多头盈亏比", "文字", "测量", "常用工具栏", "磁吸", "保持绘图模式", "锁定全部画线", "隐藏画线", "对象树", "删除全部画线"} {
+	for _, label := range []string{"光标", "趋势线", "矩形", "斐波那契回撤", "多头盈亏比", "文字", "测量", "常用工具栏", "磁吸", "保持绘图模式", "锁定全部画线", "隐藏画线", "对象树", "删除全部画线"} {
 		if r, ok := tt.Find(label); !ok || r.H < toolBtn || r.Y+r.H > 820 || r.X > toolsW { // a box clipped by the column is short
 			t.Errorf("%s at %+v", label, r)
 		}
@@ -721,7 +721,7 @@ func drawWave4(t *testing.T, tt *ui.Tester, a *application) {
 	tt.Frame()
 	tt.Type("前高压力")
 	tt.Frame()
-	click(t, tt, "画笔")
+	clickTool(t, tt, "画笔")
 	bx, by := win(a, 120, a.plotH*0.72)
 	tt.Press(testPoint(bx, by), 0)
 	for i := 1; i <= 24; i++ {
@@ -799,7 +799,7 @@ func TestWave4English(t *testing.T) {
 		}
 	}
 	look("chart")
-	for _, menu := range []string{"More text tools", "More brush tools", "More Fibonacci tools"} {
+	for _, menu := range []string{"More text tools", "More shapes and drawing tools", "More Fibonacci tools"} {
 		click(t, tt, menu)
 		look(menu)
 		tt.Key(0, ui.KeyEscape)

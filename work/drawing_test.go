@@ -317,7 +317,7 @@ func TestDragAPoint(t *testing.T) {
 
 func TestChannelTakesThreePoints(t *testing.T) {
 	a, tt := drawApp(t)
-	click(t, tt, "平行通道")
+	clickTool(t, tt, "平行通道")
 	clickPlot(tt, a, 200, 250)
 	clickPlot(tt, a, 500, 150)
 	if a.creating == nil {

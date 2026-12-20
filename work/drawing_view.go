@@ -47,9 +47,9 @@ type toolGroup struct {
 
 func (a *application) toolGroups() []toolGroup {
 	return []toolGroup{
-		{"line", "更多线条工具", "趋势线、射线、水平线、垂直线和三角形", []string{"trend", "ray", "hline", "hray", "vline", "triangle"}, &a.set.LineTool, &a.lineMenu},
+		{"line", "更多线条工具", "趋势线、射线、水平线、垂直线、平行通道和三角形", []string{"trend", "ray", "hline", "hray", "vline", "triangle", "channel"}, &a.set.LineTool, &a.lineMenu},
 		{"proj", "更多预测和测量工具", "盈亏比、价格区间、锚定 VWAP 和固定范围成交量分布", []string{"long", "short", "range", "avwap", "vprange"}, &a.set.ProjTool, &a.projMenu},
-		{"brush", "更多画笔工具", "画笔和路径", []string{"brush", "path"}, &a.set.BrushTool, &a.brushMenu},
+		{"brush", "更多形状与画笔工具", "矩形、画笔和路径", []string{"rect", "brush", "path"}, &a.set.BrushTool, &a.brushMenu},
 		{"fib", "更多斐波那契工具", "斐波那契回撤、趋势斐波那契扩展、通道和江恩箱", []string{"fib", "fibext", "fib_channel", "gann_box"}, &a.set.FibTool, &a.fibMenu},
 		{"text", "更多文字工具", "文字、标注和箭头", []string{"text", "callout", "arrow_up", "arrow_down"}, &a.set.TextTool, &a.textMenu},
 	}
@@ -627,23 +627,34 @@ func (a *application) toolsToggle(t *ui.Theme, k palette) ui.Element {
 // toolsColumn is the column of drawing tools on the left of the chart.
 func (a *application) toolsColumn(t *ui.Theme, k palette) {
 	type railState struct {
-		tool, favorites                                   string
-		last                                              [5]string
-		creating, magnet, stay, hidden, locked, fav, tree bool
+		tool, favorites                                          string
+		last                                                     [5]string
+		shown, creating, magnet, stay, hidden, locked, fav, tree bool
 	}
 	state := modelValue(a, func() railState {
 		return railState{
 			tool: a.tool, favorites: strings.Join(a.set.FavTools, "|"),
 			last:     [5]string{a.set.LineTool, a.set.ProjTool, a.set.BrushTool, a.set.FibTool, a.set.TextTool},
+			shown:    a.set.DrawTools,
 			creating: a.activeCell().creating != nil, magnet: a.set.Magnet, stay: a.set.StayDrawing,
 			hidden: a.set.HideDrawings, locked: a.set.LockDrawings, fav: a.set.FavBar, tree: a.treeOpen,
 		}
 	})
-	panel(ui.Column().Key("tools-rail"), k).Style(s.Width(toolsW), s.Height(s.Fill), s.NoShrink(true)).Children(func() {
-		ui.ScrollView().Key("tools").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.DynamicOn(state.Get, func(railState) { a.toolControls(t, k) })
+	// The rail is the window's left edge, full height, with a right divider.
+	// Collapsed it leaves a narrow handle so the tools stay discoverable.
+	ui.DynamicOn(state.Get, func(rs railState) {
+		w := toolsFoldW
+		if rs.shown {
+			w = toolsW
+		}
+		ui.Column().Key("tools-rail").Style(s.Width(w), s.Height(s.Fill), s.NoShrink(true), s.Background(k.bg), s.BorderWidth(0, 1, 0, 0), s.BorderColor(k.line)).Children(func() {
+			if rs.shown {
+				ui.ScrollView().Key("tools").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+					a.toolControls(t, k)
+				})
+			}
+			a.toolsToggle(t, k).Style(s.Width(s.Fill))
 		})
-		a.toolsToggle(t, k).Style(s.Width(s.Fill))
 	})
 }
 
@@ -653,21 +664,11 @@ func (a *application) toolControls(t *ui.Theme, k palette) {
 		toolButton(t, k, "tool-cursor", "光标", cursorIcon, a.tool == "" && a.creating == nil).OnClick(func() {
 			a.pickTool("")
 		})
-		for _, group := range [][]string{
-			{"trend", "channel"},
-			{"rect", "brush"},
-			{"fib", "long"},
-			{"text"},
-		} {
+		// Every catalog group gets a launcher; its "more" button opens the
+		// whole group without selecting a tool.
+		for _, group := range a.toolGroups() {
 			toolSeparator(k)
-			for _, kind := range group {
-				if g, ok := a.groupOf(kind); ok {
-					a.groupButton(t, k, g)
-				} else {
-					tl, _ := toolOf(kind)
-					a.toolWithStar(t, k, tl)
-				}
-			}
+			a.groupButton(t, k, group)
 		}
 		toolSeparator(k)
 		ruler, _ := starToolOf("measure")

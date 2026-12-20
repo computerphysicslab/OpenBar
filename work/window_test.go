@@ -14,17 +14,16 @@ func TestDrawToolsFoldAway(t *testing.T) {
 	a := testApp()
 	a.set.DrawTools = defaultSettings().DrawTools
 	tt := newTester(a, false)
-	if _, ok := tt.Find("趋势线"); ok || chartLeft(a) != 0 {
+	if _, ok := tt.Find("趋势线"); ok || chartLeft(a) != toolsFoldW {
 		t.Fatalf("the column shows at first, the chart from x %v", chartLeft(a))
 	}
 	tt.MoveTo(testPoint(1319, 819))
 	tt.Frame()
 	shot(t, tt, "tools-folded-light")
 	// Folded, the » brings the tools back from the ranges' row, left of them.
-	fold, _ := tt.Find("画图工具栏：展开")
-	day, _ := tt.Find("1天")
-	if mid := (fold.Y + fold.H/2) - (day.Y + day.H/2); mid < -1 || mid > 1 || fold.X+fold.W > day.X {
-		t.Fatalf("the » at %+v, not on the ranges' row left of 1天 at %+v", fold, day)
+	fold, ok := tt.Find("画图工具栏：展开")
+	if !ok || fold.X != 0 || fold.W > toolsFoldW {
+		t.Fatalf("the folded rail handle at %+v", fold)
 	}
 
 	click(t, tt, "常用 水平线")
@@ -39,7 +38,7 @@ func TestDrawToolsFoldAway(t *testing.T) {
 	}
 
 	click(t, tt, "画图工具栏：展开")
-	if _, ok := tt.Find("光标"); !ok || !a.set.DrawTools || chartLeft(a) != toolsW+panelGap {
+	if _, ok := tt.Find("光标"); !ok || !a.set.DrawTools || chartLeft(a) != toolsW {
 		t.Fatalf("画图 did not show the column: kept %v, the chart from x %v", a.set.DrawTools, chartLeft(a))
 	}
 	tt.SetDark(true)
@@ -102,7 +101,7 @@ func TestWatchlistGoesWhereChosen(t *testing.T) {
 	place("放在图表下方", "bottom")
 	tt.Frame()
 	under := func() float32 { return a.area.Y + a.area.H + bottomBarH } // the charts and the bar under them
-	if a.area.W != 1320 || under() != 820-float32(a.set.Chart.WatchH) {
+	if a.area.W != 1320-toolsFoldW || under() != 820-float32(a.set.Chart.WatchH) {
 		t.Fatalf("the charts at %+v over a band %v high", a.area, a.set.Chart.WatchH)
 	}
 	xs := map[float32]bool{}
@@ -137,7 +136,7 @@ func TestWatchlistGoesWhereChosen(t *testing.T) {
 
 	place("隐藏", "hidden")
 	tt.Frame()
-	if _, ok := tt.Find("ETH/USDT"); ok || a.area.W != 1320 || under() != 820 {
+	if _, ok := tt.Find("ETH/USDT"); ok || a.area.W != 1320-toolsFoldW || under() != 820 {
 		t.Fatalf("hidden: ETH shows %v, the charts at %+v", ok, a.area)
 	}
 	tt.MoveTo(testPoint(1319, 819)) // no crosshair in the picture
@@ -165,7 +164,7 @@ func TestPanelsOnTheStrip(t *testing.T) {
 			want mygostyle.Color
 		}{
 			{"the gap under the toolbar", 600, topChrome - panelGap/2 - 1, k.strip},
-			{"the gap after the tools' column", x0 - panelGap/2 - 1, 400, k.strip},
+			{"the tools' rail", x0 - panelGap/2 - 1, 400, k.bg},
 			{"the gap before the watchlist", 1320 - watchW - panelGap/2 - 1, 400, k.strip},
 			{"the toolbar", 600, tabBarHeight + titleBarHeight - 2, k.bg},
 		} {
