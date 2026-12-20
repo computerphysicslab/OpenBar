@@ -182,7 +182,7 @@ var indKinds = []indKind{
 		plots:  []plotDef{{name: "成交额", color: barUp, down: barDown, style: plotVolume}, line("均线|线", "#2962ff")}, calc: calcAMO},
 	{key: "vpvr", short: "VPVR", name: "成交量分布", alias: "Volume Profile POC VAH VAL 筹码分布", decimals: -1, category: "成交量",
 		params: []paramDef{
-			pnum("行数", 24, 10, 120, 1),
+			pnum("行数", 24, 10, vpvrMaxRows, 1),
 			pnum("价值区 %", 70, 10, 100, 1),
 			pnum("宽度 %", 30, 10, 60, 5),
 			{name: "显示价值区", def: 1, kind: paramBool},

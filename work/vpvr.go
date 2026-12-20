@@ -15,6 +15,10 @@ import (
 // within the bars currently in sight, marking the Point of Control (POC) and
 // the Value Area (VAH–VAL) behind the candles.
 
+// vpvrMaxRows is the shared ceiling for the VPVR indicator and the fixed
+// range drawing: more rows than this cost more than they show on screen.
+const vpvrMaxRows = 256
+
 // vpvrBin is one price bucket of a volume profile.
 type vpvrBin struct {
 	Lo, Hi, Up, Down, Total float64
@@ -221,7 +225,7 @@ func computeVPVR(bars []market.Bar, rows int, vaPct float64) vpvrProfile {
 func vpvrParams(ind *indicator) vpvrSettings {
 	s := vpvrSettings{rows: 24, vaPct: 70, widthPct: 30, showVA: true}
 	if len(ind.Params) > 0 {
-		s.rows = max(iparam(ind.Params, 0), 1)
+		s.rows = min(max(iparam(ind.Params, 0), 1), vpvrMaxRows)
 	}
 	if len(ind.Params) > 1 {
 		s.vaPct = ind.Params[1]
@@ -679,7 +683,7 @@ type frvpOptions struct {
 func fixedRangeOptions(d *drawing) frvpOptions {
 	o := frvpOptions{rows: frvpRows, vaPct: frvpValueArea, widthPct: frvpWidth, labels: d.FRVPLabels, dpoc: d.FRVPDPOC}
 	if d.FRVPRows >= 1 {
-		o.rows = min(d.FRVPRows, 256)
+		o.rows = min(d.FRVPRows, vpvrMaxRows)
 	}
 	if d.FRVPVAPct >= 1 {
 		o.vaPct = min(d.FRVPVAPct, 100)
