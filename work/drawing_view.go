@@ -652,8 +652,11 @@ func (a *application) toolsColumn(t *ui.Theme, k palette) {
 				ui.ScrollView().Key("tools").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 					a.toolControls(t, k)
 				})
+				a.toolsToggle(t, k).Style(s.Width(s.Fill))
+			} else {
+				// A whole-height handle, not a small chevron up in the tabs.
+				a.toolsToggle(t, k).Style(s.Width(s.Fill), s.Grow(1), s.Align(s.Center))
 			}
-			a.toolsToggle(t, k).Style(s.Width(s.Fill))
 		})
 	})
 }

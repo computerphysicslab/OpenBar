@@ -95,9 +95,12 @@ type settings struct {
 	// one off, it stays off.
 	FavTriangleAdded bool `json:",omitempty"`
 	FavVPRangeAdded  bool `json:",omitempty"`
-	// DrawTools shows the column of drawing tools left of the charts,
-	// switched by 画图 beside the market's name; it starts folded away.
-	DrawTools bool `json:",omitempty"`
+	// DrawTools shows the column of drawing tools docked to the window's
+	// left edge. It is written even when false so a later fold survives.
+	DrawTools bool
+	// DrawToolsDockV1 marks that a profile has been through the one-time
+	// default change from folded to docked and visible.
+	DrawToolsDockV1 bool `json:",omitempty"`
 
 	// StayDrawing keeps a drawing tool in hand once it has drawn, for the
 	// next one; LockDrawings keeps every drawing put, each one's own lock
@@ -288,6 +291,7 @@ func defaultSettings() settings {
 		Chart:        defaultStyle(),
 		Magnet:       true,
 		AutoUpdate:   true,
+		DrawTools:    true,
 		FavTools:     []string{"trend", "triangle", "hline", "rect", "fib", "long", "short", "vprange"},
 		FavBar:       true,
 		FavX:         1,
@@ -364,7 +368,18 @@ func parseSettings(data []byte) settings {
 	saved := savedSettings{settings: defaultSettings()}
 	saved.Charts = nil
 	json.Unmarshal(data, &saved)
+	// A profile saved before the toolbar was docked may not mention
+	// DrawTools at all. Distinguish an absent key from an explicit false:
+	// only the former gets the visible default, once.
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(data, &raw)
 	s := saved.settings
+	if !s.DrawToolsDockV1 {
+		if _, present := raw["DrawTools"]; !present {
+			s.DrawTools = true
+		}
+		s.DrawToolsDockV1 = true
+	}
 	if len(s.Charts) == 0 {
 		s.Charts = []chartSettings{{Symbol: saved.Symbol, Interval: saved.Interval, Indicators: saved.Indicators}}
 	}

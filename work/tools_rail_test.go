@@ -98,3 +98,45 @@ func TestToolsRailSelectFromPopover(t *testing.T) {
 		t.Fatalf("a rail click drew %+v", drawings(a))
 	}
 }
+
+// A profile saved before the rail was docked gets it open once; an
+// explicit false (or a later fold) is preserved across restarts.
+func TestDrawToolsDockMigration(t *testing.T) {
+	absent := parseSettings([]byte(`{"Symbol":"BTCUSDT","Interval":"1h"}`))
+	if !absent.DrawTools || !absent.DrawToolsDockV1 {
+		t.Fatalf("old profile: DrawTools=%v marker=%v", absent.DrawTools, absent.DrawToolsDockV1)
+	}
+	explicit := parseSettings([]byte(`{"Symbol":"BTCUSDT","Interval":"1h","DrawTools":false}`))
+	if explicit.DrawTools || !explicit.DrawToolsDockV1 {
+		t.Fatalf("explicit fold: DrawTools=%v marker=%v", explicit.DrawTools, explicit.DrawToolsDockV1)
+	}
+	fresh := parseSettings(nil)
+	if !fresh.DrawTools || !fresh.DrawToolsDockV1 {
+		t.Fatalf("fresh profile: DrawTools=%v marker=%v", fresh.DrawTools, fresh.DrawToolsDockV1)
+	}
+	a := testApp()
+	a.file = filepath.Join(t.TempDir(), "settings.json")
+	a.set.DrawTools = false
+	a.save()
+	back := loadSettings(a.file)
+	if back.DrawTools || !back.DrawToolsDockV1 {
+		t.Fatalf("folded profile after save: %v marker %v", back.DrawTools, back.DrawToolsDockV1)
+	}
+	if again := loadSettings(a.file); again.DrawTools {
+		t.Fatal("a second start reopened a folded rail")
+	}
+}
+
+// The folded handle fills the window's left edge, not just the tab row.
+func TestToolsRailHandleFullHeight(t *testing.T) {
+	a := testAppFrom(defaultSettings())
+	a.set.DrawTools = false
+	tt := newTester(a, true)
+	handle, ok := tt.Find("画图工具栏：展开")
+	if !ok {
+		t.Fatal("no folded handle")
+	}
+	if handle.H < 700 || handle.X != 0 || handle.W > toolsFoldW {
+		t.Fatalf("folded handle at %+v", handle)
+	}
+}

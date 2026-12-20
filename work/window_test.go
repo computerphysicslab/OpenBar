@@ -12,7 +12,7 @@ import (
 // settings. Folded, the bar of favorites draws and the keys work.
 func TestDrawToolsFoldAway(t *testing.T) {
 	a := testApp()
-	a.set.DrawTools = defaultSettings().DrawTools
+	a.set.DrawTools = false // an explicitly folded profile
 	tt := newTester(a, false)
 	if _, ok := tt.Find("趋势线"); ok || chartLeft(a) != toolsFoldW {
 		t.Fatalf("the column shows at first, the chart from x %v", chartLeft(a))
