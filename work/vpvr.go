@@ -523,11 +523,15 @@ func (a *application) drawVPVR(p *ui.Painter, plot ui.Rect, bars []market.Bar, f
 		if status != vpvrVisible && status != vpvrAnchored || hi < lo || hi >= len(bars) {
 			continue
 		}
+		// The Style tab's plot switches are authoritative: VPVR has its own
+		// renderer, so it must honour PlotOff like the series-based kinds do.
+		hidePOC := ind.plotHidden(k, 1)
+		showVA := st.showVA && !ind.plotHidden(k, 2)
 		paintProfile(p, a.vpvrProfile(ind, lo, hi), plot, y, px, mid, snap, profileLook{
 			up: ind.color(k, 0), down: ind.downColor(k, 0), poc: ind.color(k, 1), va: ind.color(k, 2),
-			pocW: max(ind.width(1), float32(1.5)), vaW: ind.width(2), widthPct: st.widthPct, showVA: st.showVA, right: true,
+			pocW: max(ind.width(1), float32(1.5)), vaW: ind.width(2), widthPct: st.widthPct, showVA: showVA, hidePOC: hidePOC, right: true,
 		})
-		if st.dpoc {
+		if st.dpoc && !hidePOC {
 			points := a.vpvrDPOC(ind, bars, lo, hi)
 			if len(points) > 0 {
 				p.Clip(plot, 0, func() {

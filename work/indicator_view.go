@@ -395,24 +395,30 @@ func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *in
 						}
 					}
 				}
+				showPOC := !ind.plotHidden(kind, 1)
+				showVA := st.showVA && !ind.plotHidden(kind, 2)
 				if len(prof.Bins) > 0 {
-					spans = append(spans, span("POC "+a.valueTextPrec(kind, prof.POC, ind.precision(kind)), 12, pocCol, 0))
-					if st.showVA {
+					if showPOC {
+						spans = append(spans, span("POC "+a.valueTextPrec(kind, prof.POC, ind.precision(kind)), 12, pocCol, 0))
+					}
+					if showVA {
 						spans = append(spans,
 							span("  VAH "+a.valueTextPrec(kind, prof.VAH, ind.precision(kind)), 12, vaCol, 0),
 							span("  VAL "+a.valueTextPrec(kind, prof.VAL, ind.precision(kind)), 12, vaCol, 0),
 						)
 					}
 				} else {
-					spans = append(spans, span("POC —", 12, pocCol, 0))
-					if st.showVA {
+					if showPOC {
+						spans = append(spans, span("POC —", 12, pocCol, 0))
+					}
+					if showVA {
 						spans = append(spans,
 							span("  VAH —", 12, vaCol, 0),
 							span("  VAL —", 12, vaCol, 0),
 						)
 					}
 				}
-				if st.dpoc {
+				if st.dpoc && showPOC {
 					spans = append(spans, span("  DPOC", 12, pocCol, 0))
 				}
 				if note := vpvrStatusText(status); note != "" {
