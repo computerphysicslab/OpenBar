@@ -573,6 +573,13 @@ func (a *application) dragTo(m mapper, x, y float32, magnet, shift bool) {
 // endDrag ends a drag of a drawing: one step to undo, when it moved.
 func (a *application) endDrag() {
 	a.drag, a.dragPaneID = dragNone, ""
+	if d := a.selected(); d != nil && d.Kind == "vprange" {
+		if m, _, ok := a.mapperForPane(d.PaneID); ok {
+			i0, i1, in := resolveFRVPSpan(m, d)
+			o := fixedRangeOptions(d)
+			activeDiag.debug("frvp.resolve", "drawing", "pane", d.PaneID != "", "i0", i0, "i1", i1, "in", in, "rows", o.rows, "va", o.vaPct)
+		}
+	}
 	if d := a.selected(); d != nil && (!slices.Equal(d.Pts, a.orig) || len(a.dragBefore) != len(a.set.Drawings[a.symbol])) {
 		a.pushUndo(a.dragBefore)
 		a.lastEdit = ""

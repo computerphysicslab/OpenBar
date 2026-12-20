@@ -581,6 +581,7 @@ type chartRenderState struct {
 	paints       uint64
 	anchors      map[int64]avwapMemo
 	profiles     map[int64]vpvrMemo
+	frvpProfiles map[int64]frvpMemo
 	compares     []projectedCompare
 }
 

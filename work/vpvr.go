@@ -370,42 +370,174 @@ const (
 	frvpWidth     = 30
 )
 
-// fixedRange is the profile of the bars d's two points span on m, and the
-// box it takes in the plot: from the first bar's left to the last one's
-// right, from their highest high down to their lowest low.
-func fixedRange(m mapper, d *drawing) (vpvrProfile, ui.Rect, bool) {
+// frvpOptions are the resolved settings of one drawing. Zero fields in the
+// saved drawing mean the defaults, so old files keep their profile.
+type frvpOptions struct {
+	rows     int
+	vaPct    int
+	widthPct int
+	labels   bool
+}
+
+func fixedRangeOptions(d *drawing) frvpOptions {
+	o := frvpOptions{rows: frvpRows, vaPct: frvpValueArea, widthPct: frvpWidth, labels: d.FRVPLabels}
+	if d.FRVPRows >= 1 {
+		o.rows = min(d.FRVPRows, 256)
+	}
+	if d.FRVPVAPct >= 1 {
+		o.vaPct = min(d.FRVPVAPct, 100)
+	}
+	if d.FRVPWidth >= 1 {
+		o.widthPct = min(d.FRVPWidth, 100)
+	}
+	return o
+}
+
+// resolveFRVPSpan is the inclusive bar span of d's two time anchors. It is
+// clipped to the loaded series, not the viewport, and anchors wholly outside
+// the series produce no profile instead of a spurious one-bar edge.
+func resolveFRVPSpan(m mapper, d *drawing) (i0, i1 int, ok bool) {
 	if len(d.Pts) < 2 || len(m.bars) == 0 {
-		return vpvrProfile{}, ui.Rect{}, false
+		return 0, 0, false
 	}
-	t0, t1 := min(d.Pts[0].T, d.Pts[1].T), max(d.Pts[0].T, d.Pts[1].T)
-	i0 := max(int(math.Ceil(m.idx(t0)-1e-9)), 0)
-	i1 := min(int(math.Floor(m.idx(t1)+1e-9)), len(m.bars)-1)
-	if i1 < i0 {
-		return vpvrProfile{}, ui.Rect{}, false
+	lo, hi := min(d.Pts[0].T, d.Pts[1].T), max(d.Pts[0].T, d.Pts[1].T)
+	first, last := m.bars[0].T, m.bars[len(m.bars)-1].T
+	if hi < first || lo > last {
+		return 0, 0, false
 	}
-	prof := computeVPVR(m.bars[i0:i1+1], frvpRows, frvpValueArea)
-	if len(prof.Bins) == 0 {
-		return vpvrProfile{}, ui.Rect{}, false
+	lo, hi = max(lo, first), min(hi, last)
+	i0 = max(int(math.Ceil(m.idx(lo)-1e-9)), 0)
+	i1 = min(int(math.Floor(m.idx(hi)+1e-9)), len(m.bars)-1)
+	return i0, i1, i1 >= i0
+}
+
+// frvpRow is one painted row, in plot-local coordinates: its top, height and
+// the width its bar actually reaches from the profile's left edge.
+type frvpRow struct {
+	Y, H, W float32
+}
+
+// frvpLevel is a level actually painted, with the price it represents.
+type frvpLevel struct {
+	Kind  string
+	Y     float32
+	Price float64
+}
+
+// frvpLayout is the geometry shared by painting and hit-testing, so a click
+// selects the profile only on the rows and levels that are really drawn.
+type frvpLayout struct {
+	prof   vpvrProfile
+	opts   frvpOptions
+	X, W   float32
+	Rows   []frvpRow
+	Levels []frvpLevel
+}
+
+type frvpCacheKey struct {
+	stamp       barStamp
+	gen, i0, i1 int
+	rows, vaPct int
+}
+
+type frvpMemo struct {
+	key     frvpCacheKey
+	profile vpvrProfile
+}
+
+// frvpProfile caches the numeric profile, not the pixels: panning, zooming,
+// recolouring or re-sizing a drawing must not recompute it, while a change of
+// bar volume (same timestamps) must.
+func (a *application) frvpProfile(m mapper, d *drawing, o frvpOptions, i0, i1 int) vpvrProfile {
+	key := frvpCacheKey{a.barStamp(m.bars), a.gen, i0, i1, o.rows, o.vaPct}
+	state := a.renderState()
+	if saved, ok := state.frvpProfiles[d.ID]; ok && saved.key == key {
+		return saved.profile
+	}
+	prof := computeVPVR(m.bars[i0:i1+1], o.rows, float64(o.vaPct))
+	if state.frvpProfiles == nil || len(state.frvpProfiles) > 64 {
+		state.frvpProfiles = make(map[int64]frvpMemo)
+	}
+	state.frvpProfiles[d.ID] = frvpMemo{key, prof}
+	return prof
+}
+
+// layoutFixedRange resolves the span, the profile and the painted geometry
+// in one place. All coordinates are plot-local; painting adds plot.X/plot.Y.
+func (a *application) layoutFixedRange(m mapper, d *drawing) (frvpLayout, bool) {
+	i0, i1, ok := resolveFRVPSpan(m, d)
+	if !ok {
+		return frvpLayout{}, false
+	}
+	o := fixedRangeOptions(d)
+	prof := a.frvpProfile(m, d, o, i0, i1)
+	if len(prof.Bins) == 0 || prof.MaxVol <= 0 {
+		return frvpLayout{}, false
 	}
 	half := m.v.spacing / 2
-	x0, x1 := m.x(m.bars[i0].T)-half, m.x(m.bars[i1].T)+half
-	top, bottom := m.y(prof.Bins[len(prof.Bins)-1].Hi), m.y(prof.Bins[0].Lo)
-	return prof, ui.Rect{X: x0, Y: min(top, bottom), W: x1 - x0, H: max(top, bottom) - min(top, bottom)}, true
+	x0, x1 := max(m.x(m.bars[i0].T)-half, 0), min(m.x(m.bars[i1].T)+half, m.w)
+	if x1 <= x0 {
+		return frvpLayout{}, false
+	}
+	l := frvpLayout{prof: prof, opts: o, X: x0, W: x1 - x0}
+	maxBarW := l.W * float32(o.widthPct) / 100
+	for _, bin := range prof.Bins {
+		if bin.Total <= 0 {
+			continue
+		}
+		yTop, yBot := max(m.y(bin.Hi), 0), min(m.y(bin.Lo), m.h)
+		if yBot <= yTop {
+			continue
+		}
+		l.Rows = append(l.Rows, frvpRow{Y: yTop, H: yBot - yTop, W: min(max(maxBarW*float32(bin.Total/prof.MaxVol), 1), l.W)})
+	}
+	for _, lv := range []struct {
+		kind  string
+		price float64
+	}{{"VAH", prof.VAH}, {"VAL", prof.VAL}, {"POC", prof.POC}} {
+		if y := m.y(lv.price); y >= 0 && y <= m.h {
+			l.Levels = append(l.Levels, frvpLevel{Kind: lv.kind, Y: y, Price: lv.price})
+		}
+	}
+	return l, true
+}
+
+// hitFixedRange tests the same rows and levels paintProfile draws, with the
+// usual grip tolerance; empty space beside a short row is not a hit.
+func hitFixedRange(l frvpLayout, x, y float32) bool {
+	for _, lv := range l.Levels {
+		if distSeg(x, y, l.X, lv.Y, l.X+l.W, lv.Y) <= hitTolerance {
+			return true
+		}
+	}
+	for _, r := range l.Rows {
+		if x >= l.X-hitTolerance && x <= l.X+r.W+hitTolerance && y >= r.Y-hitTolerance && y <= r.Y+r.H+hitTolerance {
+			return true
+		}
+	}
+	return false
 }
 
 // drawFixedRange paints d's profile over its range of bars.
-func drawFixedRange(p *ui.Painter, plot ui.Rect, m mapper, k palette, d *drawing) {
-	prof, box, ok := fixedRange(m, d)
+func (a *application) drawFixedRange(p *ui.Painter, plot ui.Rect, m mapper, k palette, d *drawing) {
+	l, ok := a.layoutFixedRange(m, d)
 	if !ok {
 		return
 	}
 	s := p.Scale()
-	area := ui.Rect{X: plot.X + box.X, Y: plot.Y, W: box.W, H: plot.H}
+	area := ui.Rect{X: plot.X + l.X, Y: plot.Y, W: l.W, H: plot.H}
 	y := func(price float64) float32 { return plot.Y + m.y(price) }
 	mid := func(v float32) float32 { return midPixel(v, s) }
 	snap := func(v float32) float32 { return float32(math.Round(float64(v*s))) / s }
-	paintProfile(p, prof, area, y, 1/s, mid, snap, profileLook{
+	paintProfile(p, l.prof, area, y, 1/s, mid, snap, profileLook{
 		up: mygostyle.Hex(barUp), down: mygostyle.Hex(barDown), poc: drawColor(d, k), va: mygostyle.Hex("#2962ff"),
-		pocW: lineWidth(d), vaW: 1, widthPct: frvpWidth, showVA: true, pocStyle: d.Style,
+		pocW: lineWidth(d), vaW: 1, widthPct: float64(l.opts.widthPct), showVA: true, pocStyle: d.Style,
 	})
+	if !l.opts.labels {
+		return
+	}
+	ink := drawColor(d, k)
+	for _, lv := range l.Levels {
+		label(p, area.X+area.W+4, area.Y+lv.Y, span(lv.Kind, float32(a.set.Chart.TextSize), ink, 600), alignStart)
+	}
 }

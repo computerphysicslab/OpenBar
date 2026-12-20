@@ -344,6 +344,14 @@ func (a *application) drawStylePage(t *ui.Theme, k palette, d *drawing) {
 			a.well(key("标准差带颜色"), func() (mygostyle.Color, hexColor) { return d.Color2.or(drawColor(d, k)), d.Color2 }, func(h hexColor) { d.Color2 = h }).Label(lang.T("标准差带颜色")).Tooltip(lang.T("标准差带"))
 		})
 	}
+	if d.Kind == "vprange" {
+		row("成交量分布", func() {
+			a.intChoice(key("行数"), frvpRowsOpts, &d.FRVPRows, frvpRows)
+			a.intChoice(key("价值区"), frvpVAOpts, &d.FRVPVAPct, frvpValueArea)
+			a.intChoice(key("宽度"), frvpWidthOpts, &d.FRVPWidth, frvpWidth)
+		})
+		a.boolCheck(key("水平标签"), "显示 POC / VAH / VAL 水平线", &d.FRVPLabels)
+	}
 	if hasExtend(d.Kind) {
 		row("延伸", func() {
 			extLValue := ui.NewSignal(d.ExtL)

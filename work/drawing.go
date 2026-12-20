@@ -80,6 +80,13 @@ type drawing struct {
 	Trend       tri     `json:",omitzero"`
 	BandMult    float64 `json:",omitzero"` // an anchored VWAP's ±Nσ band multiplier (0 for none)
 
+	// A fixed range volume profile's settings; zero means the default
+	// (24 rows, 70% value area, 30% width), so older files keep their look.
+	FRVPRows   int  `json:",omitzero"`
+	FRVPVAPct  int  `json:",omitzero"`
+	FRVPWidth  int  `json:",omitzero"`
+	FRVPLabels bool `json:",omitzero"` // POC / VAH / VAL labels at their levels
+
 	HideOn []string `json:",omitzero"` // the intervals it is hidden on
 }
 
@@ -397,8 +404,8 @@ func (a *application) hits(m mapper, d *drawing, x, y float32) bool {
 	case "range":
 		return inside(x0, y0, x1, y1)
 	case "vprange":
-		_, box, ok := fixedRange(m, d)
-		return ok && inside(box.X, box.Y, box.X+box.W, box.Y+box.H)
+		l, ok := a.layoutFixedRange(m, d)
+		return ok && hitFixedRange(l, x, y)
 	case "long", "short":
 		_, ys := m.xy(d.Pts[2])
 		x3, _ := m.xy(d.Pts[3])
@@ -817,7 +824,7 @@ func (a *application) drawOne(p *ui.Painter, plot ui.Rect, m mapper, k palette, 
 	case "range":
 		a.drawRange(p, plot, m, k, d, x0, y0, x1, y1)
 	case "vprange":
-		drawFixedRange(p, plot, m, k, d)
+		a.drawFixedRange(p, plot, m, k, d)
 	}
 }
 
