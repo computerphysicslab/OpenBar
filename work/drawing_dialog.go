@@ -351,6 +351,8 @@ func (a *application) drawStylePage(t *ui.Theme, k palette, d *drawing) {
 			a.intChoice(key("宽度"), frvpWidthOpts, &d.FRVPWidth, frvpWidth)
 		})
 		a.boolCheck(key("水平标签"), "显示 POC / VAH / VAL 水平线", &d.FRVPLabels)
+		a.boolCheck(key("发展中POC"), "显示从起点到每根K线的累计POC", &d.FRVPDPOC)
+		ui.Text(lang.T("两点固定范围。要跟随最新K线，请使用 VPVR → 输入。")).Style(mygostyle.FontSize(12), mygostyle.TextColor(t.TextMuted), mygostyle.Padding(12, 4), mygostyle.Width(mygostyle.Fill))
 	}
 	if hasExtend(d.Kind) {
 		row("延伸", func() {

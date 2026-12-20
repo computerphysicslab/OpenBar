@@ -660,10 +660,11 @@ type frvpOptions struct {
 	vaPct    int
 	widthPct int
 	labels   bool
+	dpoc     bool
 }
 
 func fixedRangeOptions(d *drawing) frvpOptions {
-	o := frvpOptions{rows: frvpRows, vaPct: frvpValueArea, widthPct: frvpWidth, labels: d.FRVPLabels}
+	o := frvpOptions{rows: frvpRows, vaPct: frvpValueArea, widthPct: frvpWidth, labels: d.FRVPLabels, dpoc: d.FRVPDPOC}
 	if d.FRVPRows >= 1 {
 		o.rows = min(d.FRVPRows, 256)
 	}
@@ -707,6 +708,13 @@ type frvpLevel struct {
 	Price float64
 }
 
+// frvpPoint is one developing-POC vertex: a bar index in the series and
+// the price it represents, kept in prices so the pane's own Y scale maps it.
+type frvpPoint struct {
+	Bar   int
+	Price float64
+}
+
 // frvpLayout is the geometry shared by painting and hit-testing, so a click
 // selects the profile only on the rows and levels that are really drawn.
 type frvpLayout struct {
@@ -715,6 +723,7 @@ type frvpLayout struct {
 	X, W   float32
 	Rows   []frvpRow
 	Levels []frvpLevel
+	DPOC   []frvpPoint
 }
 
 type frvpCacheKey struct {
@@ -726,6 +735,7 @@ type frvpCacheKey struct {
 type frvpMemo struct {
 	key     frvpCacheKey
 	profile vpvrProfile
+	dpoc    []float64 // prices, indexed by the resolved span's bars
 }
 
 // frvpProfile caches the numeric profile, not the pixels: panning, zooming,
@@ -741,8 +751,30 @@ func (a *application) frvpProfile(m mapper, d *drawing, o frvpOptions, i0, i1 in
 	if state.frvpProfiles == nil || len(state.frvpProfiles) > 64 {
 		state.frvpProfiles = make(map[int64]frvpMemo)
 	}
-	state.frvpProfiles[d.ID] = frvpMemo{key, prof}
+	state.frvpProfiles[d.ID] = frvpMemo{key: key, profile: prof}
 	return prof
+}
+
+// frvpDPOC is the cumulative POC of the drawing's resolved span. It is kept
+// in prices with the profile, so turning the switch on later (or a change of
+// volume in the last bar) recomputes it without mixing in other drawings.
+func (a *application) frvpDPOC(m mapper, d *drawing, o frvpOptions, i0, i1 int) []float64 {
+	if !o.dpoc {
+		return nil
+	}
+	a.frvpProfile(m, d, o, i0, i1) // ensures the memo exists and is current
+	state := a.renderState()
+	saved, ok := state.frvpProfiles[d.ID]
+	if !ok {
+		return nil
+	}
+	if len(saved.dpoc) == i1-i0+1 {
+		return saved.dpoc
+	}
+	points := computeDevelopingPOC(m.bars[i0:i1+1], o.rows)
+	saved.dpoc = points
+	state.frvpProfiles[d.ID] = saved
+	return points
 }
 
 // layoutFixedRange resolves the span, the profile and the painted geometry
@@ -782,6 +814,13 @@ func (a *application) layoutFixedRange(m mapper, d *drawing) (frvpLayout, bool) 
 			l.Levels = append(l.Levels, frvpLevel{Kind: lv.kind, Y: y, Price: lv.price})
 		}
 	}
+	if o.dpoc {
+		for i, price := range a.frvpDPOC(m, d, o, i0, i1) {
+			if !math.IsNaN(price) && !math.IsInf(price, 0) {
+				l.DPOC = append(l.DPOC, frvpPoint{Bar: i0 + i, Price: price})
+			}
+		}
+	}
 	return l, true
 }
 
@@ -816,11 +855,35 @@ func (a *application) drawFixedRange(p *ui.Painter, plot ui.Rect, m mapper, k pa
 		up: mygostyle.Hex(barUp), down: mygostyle.Hex(barDown), poc: drawColor(d, k), va: mygostyle.Hex("#2962ff"),
 		pocW: lineWidth(d), vaW: 1, widthPct: float64(l.opts.widthPct), showVA: true, pocStyle: d.Style,
 	})
+	if len(l.DPOC) > 0 {
+		p.Clip(plot, 0, func() {
+			drawFRVPDPOC(p, plot, m, l.DPOC, drawColor(d, k), max(lineWidth(d), float32(1)))
+		})
+	}
 	if !l.opts.labels {
 		return
 	}
 	ink := drawColor(d, k)
 	for _, lv := range l.Levels {
 		label(p, area.X+area.W+4, area.Y+lv.Y, span(lv.Kind, float32(a.set.Chart.TextSize), ink, 600), alignStart)
+	}
+}
+
+// drawFRVPDPOC is a visual layer only: the cumulative POC of each bar in the
+// drawing's span, projected with the same local mapper as the profile. The
+// accumulation starts at the first anchored bar, not at the viewport's edge;
+// clipping only hides pixels. Hit-testing is unchanged.
+func drawFRVPDPOC(p *ui.Painter, plot ui.Rect, m mapper, points []frvpPoint, col mygostyle.Color, w float32) {
+	var lastX, lastY float32
+	started := false
+	for _, pt := range points {
+		if pt.Bar < 0 || pt.Bar >= len(m.bars) {
+			continue
+		}
+		x0, y0 := plot.X+m.x(m.bars[pt.Bar].T), plot.Y+m.y(pt.Price)
+		if started {
+			strokeLine(p, lastX, lastY, x0, y0, w, col, lineSolid)
+		}
+		lastX, lastY, started = x0, y0, true
 	}
 }

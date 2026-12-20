@@ -86,6 +86,7 @@ type drawing struct {
 	FRVPVAPct  int  `json:",omitzero"`
 	FRVPWidth  int  `json:",omitzero"`
 	FRVPLabels bool `json:",omitzero"` // POC / VAH / VAL labels at their levels
+	FRVPDPOC   bool `json:",omitzero"` // cumulative POC from the range's start through each bar
 
 	HideOn []string `json:",omitzero"` // the intervals it is hidden on
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"math"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -264,4 +265,132 @@ func TestFRVPDragKeepsPane(t *testing.T) {
 		t.Fatalf("the drawing jumped panes: drag=%q drawing=%q", a.dragPaneID, drawings(a)[0].PaneID)
 	}
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerRelease, X: hx, Y: a.plotH + 80, Button: 0})
+}
+
+func frvpNarrowBars() []market.Bar {
+	return []market.Bar{
+		{T: 60_000, O: 10, H: 11, L: 9, C: 10, V: 2},
+		{T: 120_000, O: 20, H: 21, L: 19, C: 20, V: 5},
+		{T: 180_000, O: 10, H: 11, L: 9, C: 10, V: 4},
+	}
+}
+
+// The winner of each prefix of a fixed range is low, high, low: the third
+// bar's volume tips the accumulated low bin back above the high one.
+func TestFRVPDPOCTrajectory(t *testing.T) {
+	got := computeDevelopingPOC(frvpNarrowBars(), 2)
+	if len(got) != 3 || math.IsNaN(got[0]) || math.IsNaN(got[1]) || math.IsNaN(got[2]) {
+		t.Fatalf("points %v", got)
+	}
+	if !(got[0] < got[1] && got[2] < got[1]) {
+		t.Fatalf("prefix winners %v, want low/high/low", got)
+	}
+	// The last point equals the full range's POC under the same grid.
+	if want := computeVPVR(frvpNarrowBars(), 2, 70).POC; math.Abs(got[2]-want) > 1e-9 {
+		t.Fatalf("terminal DPOC %v, profile POC %v", got[2], want)
+	}
+}
+
+// The switch is per drawing and survives a save; other profiles are intact.
+func TestFRVPDPOCJSON(t *testing.T) {
+	var old drawing
+	if err := json.Unmarshal([]byte(`{"ID":1,"Kind":"vprange","FRVPLabels":true}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.FRVPDPOC || fixedRangeOptions(&old).dpoc {
+		t.Fatal("an old drawing turned DPOC on")
+	}
+	old.FRVPDPOC = true
+	b, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back drawing
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !back.FRVPDPOC || !fixedRangeOptions(&back).dpoc {
+		t.Fatalf("the switch did not round trip: %v", back.FRVPDPOC)
+	}
+	var other drawing
+	if err := json.Unmarshal(b, &other); err != nil || other.ID != back.ID {
+		t.Fatal("unrelated decoding broke")
+	}
+}
+
+// Turning the switch on produces points; a change of volume in the range
+// invalidates both the profile and the cumulative curve.
+func TestFRVPDPOCCache(t *testing.T) {
+	a := testApp()
+	newTester(a, true)
+	bars := frvpNarrowBars()
+	m := frvpSpanMapper(bars)
+	d := frvpDrawing(bars[0].T, bars[2].T)
+	off := fixedRangeOptions(d)
+	if pts := a.frvpDPOC(m, d, off, 0, 2); len(pts) != 0 {
+		t.Fatalf("cache filled while the switch was off: %v", pts)
+	}
+	d.FRVPDPOC = true
+	on := fixedRangeOptions(d)
+	pts := a.frvpDPOC(m, d, on, 0, 2)
+	if len(pts) != 3 || math.IsNaN(pts[2]) {
+		t.Fatalf("no curve after enabling: %v", pts)
+	}
+	saved := a.renderState().frvpProfiles[d.ID].dpoc
+	if again := a.frvpDPOC(m, d, on, 0, 2); &again[0] != &saved[0] {
+		t.Fatal("an unchanged redraw rebuilt the curve")
+	}
+	changed := append([]market.Bar{}, bars...)
+	changed[2].V = 1
+	m2 := frvpSpanMapper(changed)
+	next := a.frvpDPOC(m2, d, on, 0, 2)
+	if &next[0] == &saved[0] || math.Abs(next[2]-pts[2]) < 1e-9 {
+		t.Fatalf("a volume change did not refresh the curve: %v vs %v", next, pts)
+	}
+}
+
+// The curve is a visual layer: identical hit results on and off.
+func TestFRVPHitUnchangedWithDPOC(t *testing.T) {
+	a := testApp()
+	newTester(a, true)
+	bars := fakeBars(60, 3_600_000)
+	m := frvpSpanMapper(bars)
+	d := frvpDrawing(bars[10].T, bars[50].T)
+	off, _ := a.layoutFixedRange(m, d)
+	d.FRVPDPOC = true
+	on, ok := a.layoutFixedRange(m, d)
+	if !ok || len(on.DPOC) == 0 {
+		t.Fatal("no curve in the layout")
+	}
+	for i := 0; i < 20; i++ {
+		x := float32(i) * m.w / 20
+		y := float32(i%7) * m.h / 8
+		if hitFixedRange(off, x, y) != hitFixedRange(on, x, y) {
+			t.Fatalf("hit changed at %v,%v", x, y)
+		}
+	}
+}
+
+// The drawing's settings expose the cumulative-POC switch where the user
+// already looks, and it is saved on that drawing.
+func TestFRVPDPOCUI(t *testing.T) {
+	a, tt := drawApp(t)
+	a.file = filepath.Join(t.TempDir(), "settings.json")
+	clickTool(t, tt, "固定范围成交量分布")
+	clickPlot(tt, a, 300, 300)
+	clickPlot(tt, a, 400, 320)
+	if len(drawings(a)) != 1 {
+		t.Fatalf("no drawing: %+v", drawings(a))
+	}
+	a.openDrawing(drawings(a)[0].ID)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("两点固定范围。要跟随最新K线，请使用 VPVR → 输入。"); !ok {
+		t.Fatal("the pointer note is missing from the drawing settings")
+	}
+	click(t, tt, "显示从起点到每根K线的累计POC")
+	click(t, tt, "确认")
+	if !drawings(a)[0].FRVPDPOC {
+		t.Fatal("the cumulative POC switch was not saved")
+	}
 }
