@@ -101,6 +101,26 @@ func defaultFibLevels() []fibLevel {
 	}
 }
 
+// defaultFibExtLevels are OpenBar's starting levels for a trend-based
+// extension: retracements from the correction's end plus upside targets.
+// 1.272 and 1.414 are present but off.
+func defaultFibExtLevels() []fibLevel {
+	palette := defaultFibLevels()
+	values := [...]float64{0, .236, .382, .5, .618, .786, 1, 1.272, 1.414, 1.618, 2.618, 3.618, 4.236}
+	out := make([]fibLevel, 0, len(values))
+	for _, v := range values {
+		c := hx("#787b86")
+		for _, l := range palette {
+			if l.V == v {
+				c = l.C
+				break
+			}
+		}
+		out = append(out, fibLevel{V: v, C: c, Off: v == 1.272 || v == 1.414})
+	}
+	return out
+}
+
 func hx(s string) hexColor { return hexColor(mygostyle.Hex(s)) }
 
 // legacyFib are the levels of a retracement drawn before they could be
@@ -122,13 +142,17 @@ func fibLevels(d *drawing) []fibLevel {
 		return d.Levels
 	case d.Kind == "gann_box":
 		return gannLevels()
+	case d.Kind == "fibext":
+		return defaultFibExtLevels()
 	}
 	return legacyFib()
 }
 
 // hasLevels reports whether a drawing of kind is drawn at levels its
 // settings list.
-func hasLevels(kind string) bool { return kind == "fib" || kind == "fib_channel" || kind == "gann_box" }
+func hasLevels(kind string) bool {
+	return kind == "fib" || kind == "fibext" || kind == "fib_channel" || kind == "gann_box"
+}
 
 // oneColor reports whether d's levels take its color: as set, and for a
 // retracement drawn before its levels could be set.
@@ -275,6 +299,8 @@ func builtinDrawing(kind string) drawing {
 	switch kind {
 	case "fib", "fib_channel":
 		d.Width, d.Levels = 1, defaultFibLevels()
+	case "fibext":
+		d.Width, d.Levels = 1, defaultFibExtLevels()
 	case "gann_box":
 		d.Width, d.Levels = 1, gannLevels()
 	case "avwap":

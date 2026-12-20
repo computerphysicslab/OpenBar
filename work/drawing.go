@@ -119,6 +119,7 @@ var drawTools = []drawTool{
 	{"channel", "平行通道", 3, svg("<path d='M2 9.5 9.5 2M6.5 14 14 6.5'/><path d='M4.5 11.5l7-7' stroke-dasharray='1.4 1.8'/>")},
 	{"rect", "矩形", 2, svg("<rect x='2.5' y='4' width='11' height='8' rx='1'/>")},
 	{"fib", "斐波那契回撤", 2, svg("<path d='M2 3h12M2 6h12M2 8.5h12M2 13h12'/>")},
+	{"fibext", "趋势斐波那契扩展", 3, svg("<path d='M2 3h12M2 6h12M2 8.5h12M2 13h12'/>")},
 	{"fib_channel", "斐波那契通道", 3, svg("<path d='M2 7.5 7.5 2M2 11 11 2M2 14.5 14.5 2M5.5 14.5 14.5 5.5'/>")},
 	{"gann_box", "江恩箱", 2, svg("<rect x='2.5' y='2.5' width='11' height='11'/><path d='M2.5 13.5 13.5 2.5M2.5 2.5l11 11M8 2.5v11M2.5 8h11' stroke-width='.8'/>")},
 	{"avwap", "锚定 VWAP", 1, svg("<circle cx='3' cy='11.5' r='1.7' fill='currentColor'/><path d='M4.5 10.6C7 9.6 10 8 14 5.5'/><path d='M5 8.2C7.8 6.8 10.8 5 14 2.5' stroke-dasharray='1.6 1.8' stroke-width='1.1'/><path d='M5 13C7.8 12.2 10.8 10.8 14 8.6' stroke-dasharray='1.6 1.8' stroke-width='1.1'/>")},
@@ -174,6 +175,28 @@ func fibPrice(d *drawing, v float64) float64 {
 		p0, p1 = p1, p0
 	}
 	return p1 + (p0-p1)*v
+}
+
+// fibExtPrice is the price of level v of a trend-based extension: the
+// signed impulse from the first two points, projected from the third.
+func fibExtPrice(d *drawing, v float64) float64 {
+	if len(d.Pts) < 3 {
+		return nan
+	}
+	delta := d.Pts[1].P - d.Pts[0].P
+	if d.Reverse {
+		delta = -delta
+	}
+	return d.Pts[2].P + v*delta
+}
+
+// horizontalFibPrice is the level price for drawings whose levels are
+// horizontal lines, whether retracements or trend-based extensions.
+func horizontalFibPrice(d *drawing, v float64) float64 {
+	if d.Kind == "fibext" {
+		return fibExtPrice(d, v)
+	}
+	return fibPrice(d, v)
 }
 
 // spanX is how far across a box or a retracement from x0 to x1 runs: to
@@ -421,6 +444,23 @@ func (a *application) hits(m mapper, d *drawing, x, y float32) bool {
 		}
 		for _, lv := range fibLevels(d) {
 			if !lv.Off && math.Abs(float64(y-m.y(fibPrice(d, lv.V)))) <= hitTolerance {
+				return true
+			}
+		}
+	case "fibext":
+		if len(d.Pts) < 3 {
+			return false
+		}
+		x2, y2 := m.xy(d.Pts[2])
+		if fibTrendOn(d) && (near(x0, y0, x1, y1) || near(x1, y1, x2, y2)) {
+			return true
+		}
+		l, r := spanX(d, 0, m.w, x1, x2)
+		if x < l-hitTolerance || x > r+hitTolerance {
+			return false
+		}
+		for _, lv := range shownLevels(d) {
+			if math.Abs(float64(y-m.y(fibExtPrice(d, lv.V)))) <= hitTolerance {
 				return true
 			}
 		}
@@ -811,6 +851,11 @@ func (a *application) drawOne(p *ui.Painter, plot ui.Rect, m mapper, k palette, 
 		strokeLine(p, x2, y2, x0, y0, w, col, style)
 	case "fib":
 		a.drawFib(p, plot, m, d, x0, y0, x1, y1, col, w)
+	case "fibext":
+		if len(d.Pts) >= 3 {
+			px2, py2 := at(d.Pts[2])
+			a.drawFibExtension(p, plot, m, d, x0, y0, x1, y1, px2, py2, col, w)
+		}
 	case "fib_channel":
 		a.drawFibChannel(p, plot, m, d, x0, y0, x1, y1, col, w)
 	case "gann_box":
@@ -878,25 +923,29 @@ func fibSize(d *drawing) float32 {
 // drawFib draws a retracement: its levels across from one point to the
 // other, or on as it extends, the bands between them, their labels, and
 // the line between the points.
-func (a *application) drawFib(p *ui.Painter, plot ui.Rect, m mapper, d *drawing, x0, y0, x1, y1 float32, col mygostyle.Color, w float32) {
+// drawHorizontalFibLevels paints a Fibonacci drawing's bands, horizontals
+// and labels. trend runs between the fill and the levels, keeping the
+// original layer order for retracements and extensions alike.
+func (a *application) drawHorizontalFibLevels(p *ui.Painter, plot ui.Rect, m mapper, d *drawing, x0, x1 float32, col mygostyle.Color, w float32, trend func()) {
 	l, r := spanX(d, plot.X, plot.X+plot.W, x0, x1)
 	on := shownLevels(d)
 	colOf := func(lv fibLevel) mygostyle.Color { return levelColor(d, lv, col) }
-	yOf := func(lv fibLevel) float32 { return plot.Y + m.y(fibPrice(d, lv.V)) }
+	priceOf := func(lv fibLevel) float64 { return horizontalFibPrice(d, lv.V) }
+	yOf := func(lv fibLevel) float32 { return plot.Y + m.y(priceOf(lv)) }
 	if backOn(d) {
 		for i := 1; i < len(on); i++ {
 			ya, yb := yOf(on[i-1]), yOf(on[i])
 			p.Fill(ui.Rect{X: l, Y: min(ya, yb), W: r - l, H: float32(math.Abs(float64(yb - ya)))}, colOf(on[i]).Alpha(fibOpacity(d)), 0)
 		}
 	}
-	if fibTrendOn(d) {
-		strokeLine(p, x0, y0, x1, y1, 1, col.Alpha(0.6), lineDashed)
+	if trend != nil {
+		trend()
 	}
 	dec := a.chartDecimals(d.Pts[0].P)
 	for _, lv := range on {
 		ly, c := yOf(lv), colOf(lv)
 		strokeLine(p, l, ly, r, ly, w, c, d.Style)
-		text := fibText(d, lv, fibPrice(d, lv.V), dec)
+		text := fibText(d, lv, priceOf(lv), dec)
 		if text == "" {
 			continue
 		}
@@ -907,6 +956,25 @@ func (a *application) drawFib(p *ui.Painter, plot ui.Rect, m mapper, d *drawing,
 			label(p, l+4, ly-fibSize(d)*0.75, sp, alignStart)
 		}
 	}
+}
+
+func (a *application) drawFib(p *ui.Painter, plot ui.Rect, m mapper, d *drawing, x0, y0, x1, y1 float32, col mygostyle.Color, w float32) {
+	a.drawHorizontalFibLevels(p, plot, m, d, x0, x1, col, w, func() {
+		if fibTrendOn(d) {
+			strokeLine(p, x0, y0, x1, y1, 1, col.Alpha(0.6), lineDashed)
+		}
+	})
+}
+
+// drawFibExtension projects the impulse A-B from the correction's end C.
+// Its levels run across B-C; trend, if shown, is the polyline A-B-C.
+func (a *application) drawFibExtension(p *ui.Painter, plot ui.Rect, m mapper, d *drawing, xA, yA, xB, yB, xC, yC float32, col mygostyle.Color, w float32) {
+	a.drawHorizontalFibLevels(p, plot, m, d, xB, xC, col, w, func() {
+		if fibTrendOn(d) {
+			strokeLine(p, xA, yA, xB, yB, 1, col.Alpha(0.6), lineDashed)
+			strokeLine(p, xB, yB, xC, yC, 1, col.Alpha(0.6), lineDashed)
+		}
+	})
 }
 
 // shownLevels are d's levels that show, from the lowest value up.

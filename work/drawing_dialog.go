@@ -406,6 +406,9 @@ func (a *application) drawStylePage(t *ui.Theme, k palette, d *drawing) {
 // fibSettings are a retracement's, a Fibonacci channel's and a Gann box's:
 // their levels, how they read, and which way they run.
 func (a *application) fibSettings(t *ui.Theme, k palette, d *drawing, key func(string) string) {
+	if d.Kind == "fibext" && len(d.Levels) == 0 {
+		d.Levels = slices.Clone(defaultFibExtLevels())
+	}
 	a.boolCheck(key("反转"), "反转（0 和 1 对调）", &d.Reverse)
 	a.triCheck(key("价格"), "显示价格", &d.Stats, true)
 	row("档位文字", func() {
