@@ -264,8 +264,12 @@ func (a *application) visibleSpan() (from, to int, ok bool) {
 	return from, to, true
 }
 
-// vpvrAnchorParam is the index of the "anchor to latest bar" input.
-const vpvrAnchorParam = 5
+const (
+	// vpvrDPOCParam is the index of the "show developing POC" input.
+	vpvrDPOCParam = 4
+	// vpvrAnchorParam is the index of the "anchor to latest bar" input.
+	vpvrAnchorParam = 5
+)
 
 // syncVPVRAnchor captures the frozen range when anchoring is switched on,
 // and clears it when off. Editing rows, colours or DPOC never re-captures.
@@ -531,7 +535,9 @@ func (a *application) drawVPVR(p *ui.Painter, plot ui.Rect, bars []market.Bar, f
 			up: ind.color(k, 0), down: ind.downColor(k, 0), poc: ind.color(k, 1), va: ind.color(k, 2),
 			pocW: max(ind.width(1), float32(1.5)), vaW: ind.width(2), widthPct: st.widthPct, showVA: showVA, hidePOC: hidePOC, right: true,
 		})
-		if st.dpoc && !hidePOC {
+		// The developing-POC curve has its own input; the Style tab's POC
+		// switch hides the profile's level, not this trajectory.
+		if st.dpoc {
 			points := a.vpvrDPOC(ind, bars, lo, hi)
 			if len(points) > 0 {
 				p.Clip(plot, 0, func() {

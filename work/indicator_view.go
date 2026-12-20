@@ -418,7 +418,7 @@ func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *in
 						)
 					}
 				}
-				if st.dpoc && showPOC {
+				if st.dpoc {
 					spans = append(spans, span("  DPOC", 12, pocCol, 0))
 				}
 				if note := vpvrStatusText(status); note != "" {
@@ -1704,13 +1704,16 @@ func (a *application) paramControl(kind *indKind, ind *indicator, id string, j i
 		on := ind.Params[j] != 0
 
 		onValue := ui.NewSignal(on)
-		ui.Checkbox(onValue, name).OnChange(func() {
+		box := ui.Checkbox(onValue, name).OnChange(func() {
 			ind.Params[j] = map[bool]float64{true: 1, false: 0}[onValue.Peek()]
 			if ind.Kind == "vpvr" && j == vpvrAnchorParam {
 				a.syncVPVRAnchor(ind)
 			}
 			a.cell.repaintData()
 		}).Key(key).Label(label)
+		if ind.Kind == "vpvr" && j == vpvrDPOCParam {
+			box.Tooltip(lang.T("即使在样式中隐藏 POC，仍显示发展中的 POC 曲线。曲线使用 POC 的颜色。"))
+		}
 	case paramChoice:
 		a.dropdown(key, pd.opts, strconv.Itoa(int(ind.Params[j])), func(v string) {
 			ind.Params[j], _ = strconv.ParseFloat(v, 64)

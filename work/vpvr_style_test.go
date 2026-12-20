@@ -166,3 +166,39 @@ func TestVPVRLegacyPlotOff(t *testing.T) {
 		t.Fatal("PlotOff[1] was not saved")
 	}
 }
+
+// The reported profile: DPOC on, POC plot hidden. The curve must still be
+// painted; only POC's own level and tag stay hidden.
+func TestVPVRDPOCIndependentOfPOCPlot(t *testing.T) {
+	a, tt, ind := vpvrStyleApp(t)
+	ind.Params[3], ind.Params[4], ind.Params[5] = 0, 1, 0
+	ind.setPlotHidden(3, 1, true) // exactly the user's saved state
+	a.cell.repaintData()
+	tt.Frame()
+	tt.Frame()
+	withCurve := vpvrFrame(tt)
+	if len(withCurve.Pix) == 0 {
+		t.Fatal("no frame")
+	}
+	ind.Params[4] = 0
+	a.cell.repaintData()
+	tt.Frame()
+	tt.Frame()
+	if !vpvrFramesDiffer(withCurve, vpvrFrame(tt)) {
+		t.Fatal("turning DPOC off changed nothing: the curve was not drawn")
+	}
+	// The legend still reads out DPOC, but not the POC level.
+	ind.Params[4] = 1
+	a.cell.repaintData()
+	tt.Frame()
+	tt.Frame()
+	joined := strings.Join(tt.Texts(), " ")
+	if !strings.Contains(joined, "DPOC") {
+		t.Fatalf("legend lost the DPOC entry: %s", joined)
+	}
+	for _, s := range tt.Texts() {
+		if strings.HasPrefix(strings.TrimSpace(s), "POC") {
+			t.Fatalf("legend still shows the hidden POC level: %q", s)
+		}
+	}
+}
