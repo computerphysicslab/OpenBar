@@ -44,14 +44,21 @@ func (a *application) legendReadout(read func(int) []ui.Span) ui.Element {
 		return
 	}, nil)
 	size := ui.Current().ShapeRichText(spans.Peek(), mygostyle.Attr{}, 0)
-	line := ui.Box().Style(mygostyle.Width(float32(math.Ceil(float64(size.Width)))+1), mygostyle.Height(max(size.Height, 16))).PassThrough(true)
+	// A long readout (POC/VAH/VAL/DPOC plus an anchor note) must not grow
+	// the legend row over the candles. Keep a budget from the plot's width
+	// and clip what does not fit.
+	budget := max(float32(140), a.plotW*0.55)
+	w := min(float32(math.Ceil(float64(size.Width)))+1, budget)
+	line := ui.Box().Style(mygostyle.Width(w), mygostyle.Height(max(size.Height, 16))).PassThrough(true)
 	line.Label(func() string {
 		var text strings.Builder
 		for _, span := range spans.Get() {
 			text.WriteString(span.Text)
 		}
 		return text.String()
-	}).Draw(func(p *ui.Painter, r ui.Rect) { p.RichText(r.X, r.Y, 0, spans.Peek()...) })
+	}).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Clip(r, 0, func() { p.RichText(r.X, r.Y, 0, spans.Peek()...) })
+	})
 	ui.WatchFunc(spans.Get, func(_, _ []ui.Span) { line.Repaint() }, nil)
 	return line
 }
@@ -302,7 +309,8 @@ func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *in
 	}
 	hovered := ui.NewSignal(false)
 	row.OnHover(hovered.Set)
-	row.Style(mygostyle.Hover(mygostyle.Background(a.set.Chart.Background.or(k.bg)), mygostyle.BorderWidth(1), mygostyle.BorderColor(k.line)))
+	// No hover plate: a wide readout would paint a black rectangle over
+	// the candles. The name and buttons still react to the pointer.
 	row.Children(func() {
 		name := t.Text
 		if ind.Hidden {
