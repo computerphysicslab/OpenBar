@@ -79,7 +79,7 @@ func TestPaneTrendHoverAndDragSecondGrip(t *testing.T) {
 		t.Fatal("the base was not repainted after moving the endpoint")
 	}
 	m, _, _ := a.mapperForPane(pane)
-	want := m.snap(x+80, y+70-py, false).P
+	want := m.snap(x+80, y+70-py, magnet{}).P
 	got := drawings(a)[0]
 	if got.Pts[0] != first {
 		t.Fatalf("the first anchor moved: %+v -> %+v", first, got.Pts[0])

@@ -561,11 +561,12 @@ func (a *application) checkIndicatorAlerts(sym, iv string, bars []market.Bar, cl
 }
 
 // quotedSymbols are the markets whose prices are followed: the watchlist's,
-// those an alert watches, and the tabs' — the ones not shown too, whose
-// strips keep up with the stream.
+// those an alert watches, the tabs' — the ones not shown too, whose strips
+// keep up with the stream — and those the paper account holds, for its
+// stops and orders.
 func (a *application) quotedSymbols() []string {
 	list := a.watchedSymbols()
-	for _, s := range append(a.activeAlertSymbols(), a.tabSymbols()...) {
+	for _, s := range slices.Concat(a.activeAlertSymbols(), a.tabSymbols(), a.set.Paper.Acct.markets()) {
 		if !slices.Contains(list, s) {
 			list = append(list, s)
 		}
@@ -1477,13 +1478,13 @@ func (a *application) alert(id int64) *priceAlert {
 // moveAlert puts the alert at the price under the pointer. As with a
 // drawing's anchor, the magnet can take it to a nearby OHLC level. It
 // never calls checkAlerts: dragging a level must not fire it.
-func (a *application) moveAlert(id int64, m mapper, x, y float32, magnet bool) {
+func (a *application) moveAlert(id int64, m mapper, x, y float32, mg magnet) {
 	al := a.alert(id)
 	if al == nil {
 		a.drag, a.alertDragID = dragNone, 0
 		return
 	}
-	price := a.roundPrice(al.Symbol, m.snap(x, y, magnet).P)
+	price := a.roundPrice(al.Symbol, m.snap(x, y, mg).P)
 	for i := range a.set.Alerts {
 		if a.set.Alerts[i].ID == id {
 			a.set.Alerts[i].Price = price

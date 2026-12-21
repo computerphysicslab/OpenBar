@@ -401,13 +401,13 @@ func TestPath(t *testing.T) {
 	clickTool(t, tt, "画笔")
 	clickTool(t, tt, "路径")
 	m := a.mapper()
-	want := []point{m.snap(200, 300, false), m.snap(320, 180, false), m.snap(460, 260, false)}
+	want := []point{m.snap(200, 300, magnet{}), m.snap(320, 180, magnet{}), m.snap(460, 260, magnet{})}
 	clickPlot(tt, a, 200, 300)
 	clickPlot(tt, a, 320, 180)
 	clickPlot(tt, a, 460, 260)
 	tt.MoveTo(testPoint(win(a, 560, 200)))
 	tt.Frame()
-	if d := a.creating; d == nil || len(d.Pts) != 4 || d.Pts[3] != m.snap(560, 200, false) {
+	if d := a.creating; d == nil || len(d.Pts) != 4 || d.Pts[3] != m.snap(560, 200, magnet{}) {
 		t.Fatalf("drawing a path: %+v", a.creating)
 	}
 	clickPlot(tt, a, 460, 260) // its last point again: the end

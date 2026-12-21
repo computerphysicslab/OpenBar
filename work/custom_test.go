@@ -229,13 +229,13 @@ func TestImportFromTheClipboard(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "双均线交叉 2.pine")); err != nil {
 		t.Fatal(err)
 	}
-	clip = "indicator(\"x\")\nplot(request.security(\"AAPL\", \"D\", close))"
+	clip = "indicator(\"x\")\nplot(request.security(1, \"D\", close))"
 	a.importClipboard()
 	if a.ed == nil || a.ed.key != "" || !strings.Contains(a.ed.st.Buffer.String(), "request.security") {
 		t.Fatal("the editor did not open on the script that does not run")
 	}
 	a.ed.check()
-	if !strings.Contains(a.ed.err, "第 2 行") || !strings.Contains(a.ed.err, "别的品种") {
+	if !strings.Contains(a.ed.err, "第 2 行") || !strings.Contains(a.ed.err, "品种要是文字") {
 		t.Fatalf("editor's error %q", a.ed.err)
 	}
 }
@@ -850,12 +850,13 @@ if barstate.islast
 	tt.Advance(time.Second)
 	tt.Frame()
 	click(t, tt, "状态行中的输入")
-	if !ind.NoStatusInputs || tt.HasText("Shape Style Test 14") {
-		t.Fatalf("状态行中的输入 left NoStatusInputs %v, legend row still shows 14", ind.NoStatusInputs)
+	click(t, tt, "始终隐藏")
+	if ind.LegendInputs != "hide" || tt.HasText("Shape Style Test 14") {
+		t.Fatalf("状态行中的输入 left LegendInputs %q, legend row still shows 14", ind.LegendInputs)
 	}
 	click(t, tt, "取消")
-	if ind.itemHidden("shape:0") || ind.itemHidden("boxes") || ind.NoStatusValues || ind.NoStatusInputs {
-		t.Fatalf("取消 kept changes: Hide %v NoStatusValues %v NoStatusInputs %v", ind.Hide, ind.NoStatusValues, ind.NoStatusInputs)
+	if ind.itemHidden("shape:0") || ind.itemHidden("boxes") || ind.NoStatusValues || ind.LegendInputs != "" {
+		t.Fatalf("取消 kept changes: Hide %v NoStatusValues %v LegendInputs %q", ind.Hide, ind.NoStatusValues, ind.LegendInputs)
 	}
 	// Shape location and precision overrides persist through fix and clone.
 	ind.setShapeLoc(0, pine.LocAboveBar)
@@ -1221,4 +1222,23 @@ func TestDialogBoxesInside(t *testing.T) {
 	}
 	fillMinutes(tt, a.intra)
 	inside("the intraday chart", "分时图", min(880, winW-60))
+}
+
+// A script's inputs keep their values over a restart: a color made with
+// color.new, and a number past a billion (#164).
+func TestScriptInputsSurviveRestart(t *testing.T) {
+	a, _ := customApp(t)
+	a.file = filepath.Join(t.TempDir(), "settings.json")
+	key, err := a.saveScript("", "//@version=6\nindicator(\"t\", overlay=true)\nc = input(color.new(#ff5b00, 80), 'c')\nv = input(5e9, 'v')\nplot(close)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, _ := kindOf(key)
+	a.addIndicator(k)
+	want := slices.Clone(findInd(a, key).Params)
+	a.save()
+	b := testAppFrom(loadSettings(a.file))
+	if got := findInd(b, key).Params; !slices.Equal(got, want) {
+		t.Fatalf("after a restart %v, want %v", got, want)
+	}
 }

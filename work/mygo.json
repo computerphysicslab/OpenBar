@@ -1,10 +1,17 @@
 {
   "name": "OpenBar",
   "identifier": "dev.margbug.candle",
-  "version": "0.20.0",
+  "version": "0.20.2",
   "out": "../outputs",
   "icon": "assets/icon-macos.png",
   "resources": ["../LICENSE", "../licenses"],
+  "linux": {
+    "comment": "Native desktop charting app, a TradingView alternative",
+    "categories": ["Office", "Finance"],
+    "webview": false,
+    "command": "openbar",
+    "formats": ["deb", "rpm", "pkgbuild"]
+  },
   "updates": {
     "publicKey": "a02RsNUjs3R+Dutl5itxgaAErsY9JDRnij90mtMWObI=",
     "github": "margbug01/OpenBar",
