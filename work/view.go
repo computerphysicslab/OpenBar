@@ -737,7 +737,16 @@ func (a *application) chartArea(t *ui.Theme, k palette) {
 	ui.Watch(area.Size().Get, func(_, _ ui.Size) { a.area = area.Bounds() })
 	// The pointer is over the charts only with nothing on top of them: a
 	// dialog's backdrop takes the hover, though the pointer is inside them.
-	area.OnHover(func(in bool) { a.onCharts = in })
+	area.OnHover(func(in bool) {
+		a.onCharts = in
+		if !in { // pointer left the chart without a release: cancel the drag
+			a.on(a.activeCell(), func() {
+				if a.drag == dragAlert {
+					a.finishAlertDrag(false)
+				}
+			})
+		}
+	})
 	area.Children(func() {
 		a.charts(t, k, area)
 		// Over all the charts, once: the bar of favorite tools and the

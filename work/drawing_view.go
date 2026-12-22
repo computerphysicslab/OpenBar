@@ -305,8 +305,8 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 	// and a multi-point drawing on the pane of its first point.
 	switch {
 	case a.drag == dragAlert:
-		if a.alertDragInd != 0 {
-			pane = strconv.FormatInt(a.alertDragInd, 10)
+		if a.alertDrag != nil && a.alertDrag.indID != 0 {
+			pane = strconv.FormatInt(a.alertDrag.indID, 10)
 		} else {
 			pane = ""
 		}
@@ -318,6 +318,9 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 	m, paneY, ok := a.mapperForPane(pane)
 	if !ok { // the pane vanished mid-gesture: cancel, do not fall back to prices
 		activeDiag.warn("gesture.pane_lost", "drawing", "main_pane", pane == "")
+		if a.drag == dragAlert {
+			a.finishAlertDrag(false)
+		}
 		a.drag, a.dragPaneID, a.creating = dragNone, "", nil
 		return true
 	}
@@ -388,20 +391,15 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 		if pane == "" {
 			if id := a.hitAlert(m, ev.X, ev.Y); id != 0 {
 				a.sel = 0
-				a.alertDragID, a.alertDragInd, a.pressX, a.pressY = id, 0, ev.X, ev.Y
-				a.drag = dragAlert
-				return true
+				a.pressX, a.pressY = ev.X, ev.Y
+				return a.beginAlertDrag(id, 0, 0, m)
 			}
 		} else if indID, err := strconv.ParseInt(pane, 10, 64); err == nil {
 			if ind := a.indicatorByID(indID); ind != nil {
 				if pa := a.hitPaneAlert(ind, ev.Y); pa.ID != 0 {
 					a.sel = 0
-					a.alertDragID, a.alertDragInd = pa.ID, ind.ID
-					a.alertDragVal = pa.Value
-					a.dragAlertScale, a.dragAlertAx = m.sc, m.ax
 					a.pressX, a.pressY = ev.X, ev.Y
-					a.drag = dragAlert
-					return true
+					return a.beginAlertDrag(pa.ID, ind.ID, pa.Item, m)
 				}
 			}
 		}
@@ -467,20 +465,10 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 			a.dragTo(m, ev.X, ev.Y, mg, shift)
 		case a.drag == dragAlert:
 			if ev.Button != 0 {
-				if a.alertDragInd != 0 {
-					a.endPaneAlertDrag()
-				} else {
-					a.endAlertDrag()
-				}
+				a.finishAlertDrag(false) // lost pointer-up outside the chart
 				return true
 			}
-			if a.alertDragInd != 0 {
-				if ind := a.indicatorByID(a.alertDragInd); ind != nil {
-					a.movePaneAlert(a.alertDragID, ind, m, ev.X, ev.Y, mg)
-				}
-			} else {
-				a.moveAlert(a.alertDragID, m, ev.X, ev.Y, mg)
-			}
+			a.updateAlertDrag(ev.X, ev.Y, mg)
 		default:
 			return false
 		}
@@ -500,11 +488,7 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 		case a.drag == dragDrawing:
 			a.endDrag()
 		case a.drag == dragAlert:
-			if a.alertDragInd != 0 {
-				a.endPaneAlertDrag()
-			} else {
-				a.endAlertDrag()
-			}
+			a.finishAlertDrag(ev.Kind == ui.PointerRelease)
 		default:
 			return false
 		}

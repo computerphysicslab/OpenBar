@@ -64,14 +64,10 @@ type cell struct {
 	creating       *drawing
 	stage          int
 	sel            int64
-	handle         int     // the grip being dragged, -1 for the whole drawing
-	justDrawn      int64   // the drawing the last click finished, till the next press
-	alertDragID    int64   // the price alert being dragged, 0 for none
-	alertDragInd   int64   // indicator ID when dragging a pane alert, 0 for a price alert
-	alertDragVal   float64 // provisional level during a pane alert drag
-	dragAlertScale prices  // pane scale frozen for the duration of a pane alert drag
-	dragAlertAx    axis
-	dragPaneID     string // the indicator pane a drawing drag began in, "" for candles
+	handle         int               // the grip being dragged, -1 for the whole drawing
+	justDrawn      int64             // the drawing the last click finished, till the next press
+	alertDrag      *alertDragSession // the single in-progress alert drag, nil otherwise
+	dragPaneID     string            // the indicator pane a drawing drag began in, "" for candles
 	pressX, pressY float32
 	dragged        bool
 	orig           []point

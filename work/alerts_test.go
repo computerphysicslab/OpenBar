@@ -322,8 +322,8 @@ func TestDragAlertPrice(t *testing.T) {
 
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y, Button: -1})
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerPress, X: x, Y: y, Button: 0, Clicks: 1})
-	if a.drag != dragAlert || a.alertDragID != 7 {
-		t.Fatalf("press did not take the alert: drag=%d id=%d", a.drag, a.alertDragID)
+	if a.drag != dragAlert || a.alertDrag == nil || a.alertDrag.id != 7 {
+		t.Fatalf("press did not take the alert: drag=%d", a.drag)
 	}
 	dy := float32(40)
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerMove, X: x, Y: y + dy, Button: 0})
@@ -336,8 +336,8 @@ func TestDragAlertPrice(t *testing.T) {
 	if got := a.set.Alerts[0].Price; math.Abs(got-want) > 0.01 {
 		t.Fatalf("alert price = %g, want %g", got, want)
 	}
-	if a.drag != dragNone || a.alertDragID != 0 {
-		t.Fatalf("drag left state: %d, %d", a.drag, a.alertDragID)
+	if a.drag != dragNone || a.alertDrag != nil {
+		t.Fatalf("drag left state: %d, %+v", a.drag, a.alertDrag)
 	}
 	if a.view.offset != offset || len(a.notices) != 0 {
 		t.Fatalf("drag panned the chart or fired the alert: offset %g -> %g, notices %v", offset, a.view.offset, a.notices)

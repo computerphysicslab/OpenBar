@@ -648,7 +648,7 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 	st := &a.set.Chart
 	kind, _ := kindOf(ind.Kind)
 	ax := axis{h: r.H, top: 0.1, bottom: 0.92}
-	frozen := a.drag == dragAlert && a.alertDragInd == ind.ID
+	frozen := a.drag == dragAlert && a.alertDrag != nil && a.alertDrag.indID == ind.ID
 	pv := a.paneView(ind.ID)
 	var s *series
 	lo, hi := math.Inf(1), math.Inf(-1)
@@ -705,7 +705,7 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 		sc = pv.scale
 	}
 	if frozen {
-		sc, ax = a.dragAlertScale, a.dragAlertAx
+		sc, ax = a.alertDrag.scale, a.alertDrag.ax
 	}
 	pv.shown, pv.ax = sc, ax
 	y := func(v float64) float32 { return r.Y + sc.y(v, ax) }

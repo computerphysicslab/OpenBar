@@ -143,7 +143,7 @@ func (a *application) checkAlerts(sym string, price float64) {
 	fired := a.expireAlerts(now)
 	for i := range a.set.Alerts {
 		al := &a.set.Alerts[i]
-		if !al.Active || al.IndKind != "" || al.Cond == "liq" || al.Symbol != sym || !al.crossed(prev, price) {
+		if !al.Active || al.IndKind != "" || al.Cond == "liq" || al.Symbol != sym || a.isDraggingAlert(al.ID) || !al.crossed(prev, price) {
 			continue
 		}
 		if !al.Once && al.TriggeredAt > 0 && now.Sub(time.UnixMilli(al.TriggeredAt)) < alertCooldown {
@@ -502,7 +502,7 @@ func (a *application) checkIndicatorAlerts(sym, iv string, bars []market.Bar, cl
 	saved := a.expireAlerts(now)
 	for i := range a.set.Alerts {
 		al := &a.set.Alerts[i]
-		if !al.Active || al.IndKind == "" || al.Symbol != sym || (al.Interval != "" && al.Interval != iv) {
+		if !al.Active || al.IndKind == "" || al.Symbol != sym || (al.Interval != "" && al.Interval != iv) || a.isDraggingAlert(al.ID) {
 			continue
 		}
 		kind, ok := kindOf(al.IndKind)
@@ -1442,8 +1442,9 @@ func (a *application) addHLine(price float64) {
 // dashed amber lines across it, labeled on the price axis.
 func (a *application) alertLevels(plot ui.Rect, y func(float64) float32) (out []float64) {
 	for _, al := range a.set.Alerts {
-		if yy := y(al.Price); al.Active && al.IndKind == "" && al.Cond != "liq" && al.Symbol == a.symbol && yy >= plot.Y && yy <= plot.Y+plot.H {
-			out = append(out, al.Price)
+		v := a.displayAlertLevel(&al)
+		if yy := y(v); al.Active && al.IndKind == "" && al.Cond != "liq" && al.Symbol == a.symbol && yy >= plot.Y && yy <= plot.Y+plot.H {
+			out = append(out, v)
 		}
 	}
 	return out
@@ -1474,30 +1475,6 @@ func (a *application) alert(id int64) *priceAlert {
 		}
 	}
 	return nil
-}
-
-// moveAlert puts the alert at the price under the pointer. As with a
-// drawing's anchor, the magnet can take it to a nearby OHLC level. It
-// never calls checkAlerts: dragging a level must not fire it.
-func (a *application) moveAlert(id int64, m mapper, x, y float32, mg magnet) {
-	al := a.alert(id)
-	if al == nil {
-		a.drag, a.alertDragID = dragNone, 0
-		return
-	}
-	price := a.roundPrice(al.Symbol, m.snap(x, y, mg).P)
-	for i := range a.set.Alerts {
-		if a.set.Alerts[i].ID == id {
-			a.set.Alerts[i].Price = price
-			break
-		}
-	}
-	a.cell.repaintData()
-}
-
-func (a *application) endAlertDrag() {
-	a.drag, a.alertDragID = dragNone, 0
-	a.save()
 }
 
 // alertInk is the text on an alert's amber label: dark, which white on

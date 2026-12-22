@@ -99,12 +99,12 @@ func TestPaneAlertLineAxisAndDrag(t *testing.T) {
 	// Press on the line, drag it down, and commit.
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerMove, X: 300, Y: y, Button: -1})
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerPress, X: 300, Y: y, Button: 0, Clicks: 1})
-	if a.drag != dragAlert || a.alertDragID != 7 || a.alertDragInd != ind.ID {
-		t.Fatalf("press did not take the pane alert: drag=%d id=%d ind=%d", a.drag, a.alertDragID, a.alertDragInd)
+	if a.drag != dragAlert || a.alertDrag == nil || a.alertDrag.id != 7 || a.alertDrag.indID != ind.ID {
+		t.Fatalf("press did not take the pane alert: drag=%d %+v", a.drag, a.alertDrag)
 	}
 	dy := float32(24)
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerMove, X: 300, Y: y + dy, Button: 0})
-	if a.alertDragVal == 77 {
+	if a.alertDrag == nil || a.alertDrag.value == 77 {
 		t.Fatal("the provisional level did not follow the pointer")
 	}
 	feedPlot(tt, a, ui.PointerEvent{Kind: ui.PointerRelease, X: 300, Y: y + dy, Button: 0})
@@ -117,7 +117,7 @@ func TestPaneAlertLineAxisAndDrag(t *testing.T) {
 	if got := a.set.Alerts[0].Price; math.Abs(got-want) > 1e-3 {
 		t.Fatalf("committed level %v, want %v", got, want)
 	}
-	if a.set.Alerts[0].IndID != ind.ID || a.drag != dragNone {
+	if a.set.Alerts[0].IndID != ind.ID || a.drag != dragNone || a.alertDrag != nil {
 		t.Fatalf("drag state or identity lost: %+v drag=%d", a.set.Alerts[0], a.drag)
 	}
 }

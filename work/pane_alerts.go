@@ -71,8 +71,8 @@ func (a *application) visiblePaneAlertLevels(ind *indicator, kind *indKind) []pa
 		if ind.plotHidden(kind, pa.Item) {
 			continue
 		}
-		if a.drag == dragAlert && a.alertDragInd == ind.ID && pa.ID == a.alertDragID {
-			pa.Value = a.alertDragVal
+		if al := a.alert(pa.ID); al != nil {
+			pa.Value = a.displayAlertLevel(al)
 		}
 		kept = append(kept, pa)
 	}
@@ -144,36 +144,4 @@ func (a *application) paneAlertValue(ind *indicator, m mapper, x, y float32, mg 
 		chosen = math.Round(chosen*pow) / pow
 	}
 	return chosen
-}
-
-// movePaneAlert previews a new level without calling checkIndicatorAlerts.
-func (a *application) movePaneAlert(id int64, ind *indicator, m mapper, x, y float32, mg magnet) {
-	m.sc, m.ax = a.dragAlertScale, a.dragAlertAx // keep the pane's scale still during the gesture
-	a.alertDragVal = a.paneAlertValue(ind, m, x, y, mg)
-	a.cell.repaintData()
-}
-
-// endPaneAlertDrag commits the previewed level once and rebases the crossing
-// baseline so moving the line across a quiet indicator does not fire.
-func (a *application) endPaneAlertDrag() bool {
-	id, indID, val := a.alertDragID, a.alertDragInd, a.alertDragVal
-	a.drag, a.alertDragID, a.alertDragInd, a.alertDragVal = dragNone, 0, 0, 0
-	al := a.alert(id)
-	if al == nil || indID == 0 || al.Price == val {
-		a.save()
-		return false
-	}
-	al.Price = val
-	if kind, ok := kindOf(al.IndKind); ok {
-		if bars, _ := a.displayBars(); len(bars) > 0 {
-			if s := a.evalIndAlertSeries(al, kind, bars, false); s != nil {
-				if a.indAlertPrev == nil {
-					a.indAlertPrev = map[int64]float64{}
-				}
-				a.indAlertPrev[al.ID] = s.at(al.IndItem, len(bars)-1)
-			}
-		}
-	}
-	a.save()
-	return true
 }
