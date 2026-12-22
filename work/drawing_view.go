@@ -305,7 +305,11 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 	// and a multi-point drawing on the pane of its first point.
 	switch {
 	case a.drag == dragAlert:
-		pane = ""
+		if a.alertDragInd != 0 {
+			pane = strconv.FormatInt(a.alertDragInd, 10)
+		} else {
+			pane = ""
+		}
 	case a.drag == dragDrawing:
 		pane = a.dragPaneID
 	case a.creating != nil:
@@ -380,13 +384,25 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 			return true
 		}
 		// An alert's dashed line is taken before a drawing under it: the
-		// pointer is at its price, and dragging it changes only that price.
+		// pointer is at its level, and dragging it changes only that level.
 		if pane == "" {
 			if id := a.hitAlert(m, ev.X, ev.Y); id != 0 {
 				a.sel = 0
-				a.alertDragID, a.pressX, a.pressY = id, ev.X, ev.Y
+				a.alertDragID, a.alertDragInd, a.pressX, a.pressY = id, 0, ev.X, ev.Y
 				a.drag = dragAlert
 				return true
+			}
+		} else if indID, err := strconv.ParseInt(pane, 10, 64); err == nil {
+			if ind := a.indicatorByID(indID); ind != nil {
+				if pa := a.hitPaneAlert(ind, ev.Y); pa.ID != 0 {
+					a.sel = 0
+					a.alertDragID, a.alertDragInd = pa.ID, ind.ID
+					a.alertDragVal = pa.Value
+					a.dragAlertScale, a.dragAlertAx = m.sc, m.ax
+					a.pressX, a.pressY = ev.X, ev.Y
+					a.drag = dragAlert
+					return true
+				}
 			}
 		}
 		d, h := a.hitDrawingIn(m, ev.X, ev.Y, pane)
@@ -451,10 +467,20 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 			a.dragTo(m, ev.X, ev.Y, mg, shift)
 		case a.drag == dragAlert:
 			if ev.Button != 0 {
-				a.endAlertDrag()
+				if a.alertDragInd != 0 {
+					a.endPaneAlertDrag()
+				} else {
+					a.endAlertDrag()
+				}
 				return true
 			}
-			a.moveAlert(a.alertDragID, m, ev.X, ev.Y, mg)
+			if a.alertDragInd != 0 {
+				if ind := a.indicatorByID(a.alertDragInd); ind != nil {
+					a.movePaneAlert(a.alertDragID, ind, m, ev.X, ev.Y, mg)
+				}
+			} else {
+				a.moveAlert(a.alertDragID, m, ev.X, ev.Y, mg)
+			}
 		default:
 			return false
 		}
@@ -474,7 +500,11 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 		case a.drag == dragDrawing:
 			a.endDrag()
 		case a.drag == dragAlert:
-			a.endAlertDrag()
+			if a.alertDragInd != 0 {
+				a.endPaneAlertDrag()
+			} else {
+				a.endAlertDrag()
+			}
 		default:
 			return false
 		}

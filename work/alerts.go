@@ -40,6 +40,7 @@ type priceAlert struct {
 	IndKind     string  `json:"indKind,omitempty"`
 	IndParams   string  `json:"indParams,omitempty"`
 	IndSource   string  `json:"indSource,omitempty"`
+	IndID       int64   `json:"indId,omitempty"` // the indicator instance this alert was made on
 	IndItem     int     `json:"indItem,omitempty"`
 	IndLabel    string  `json:"indLabel,omitempty"`
 	Note        string  `json:"note,omitempty"`
@@ -1120,7 +1121,7 @@ func (a *application) submitAlert() {
 		al := priceAlert{
 			Symbol: f.symbol, Interval: a.interval,
 			IndKind: ind.Kind, IndParams: encodeIndParams(ind.Params), IndSource: ind.Source,
-			IndItem: itemIdx, IndLabel: lbl,
+			IndID: ind.ID, IndItem: itemIdx, IndLabel: lbl,
 		}
 		switch kindTag {
 		case "cond", "call":

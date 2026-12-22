@@ -648,6 +648,7 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 	st := &a.set.Chart
 	kind, _ := kindOf(ind.Kind)
 	ax := axis{h: r.H, top: 0.1, bottom: 0.92}
+	frozen := a.drag == dragAlert && a.alertDragInd == ind.ID
 	pv := a.paneView(ind.ID)
 	var s *series
 	lo, hi := math.Inf(1), math.Inf(-1)
@@ -685,6 +686,13 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 			lo, hi = min(lo, l), max(hi, l)
 		}
 	}
+	if !pv.scale.manual && a.indShown(ind) && kind != nil && !frozen {
+		// Keep an alert's level in view even when the indicator itself is
+		// below it (RSI at 45–60 with an alert at 77).
+		for _, pa := range a.visiblePaneAlertLevels(ind, kind) {
+			lo, hi = min(lo, pa.Value), max(hi, pa.Value)
+		}
+	}
 	switch {
 	case lo > hi: // nothing in sight
 		lo, hi = 0, 1
@@ -696,8 +704,15 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 	if pv.scale.manual {
 		sc = pv.scale
 	}
+	if frozen {
+		sc, ax = a.dragAlertScale, a.dragAlertAx
+	}
 	pv.shown, pv.ax = sc, ax
 	y := func(v float64) float32 { return r.Y + sc.y(v, ax) }
+	var paneAlerts []paneAlert
+	if kind != nil && a.indShown(ind) {
+		paneAlerts = a.visiblePaneAlertLevels(ind, kind)
+	}
 
 	var tags []axisTag
 	if s != nil && st.IndValues {
@@ -713,6 +728,18 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 	vTop, vBottom := sc.at(0, ax), sc.at(r.H, ax)
 	step := niceStep(vTop-vBottom, count)
 	taken := tagSpans(tags)
+	var alertTags []axisTag
+	for _, pa := range paneAlerts {
+		if yy := mid(y(pa.Value)); yy >= r.Y+10 && yy <= r.Y+r.H-10 {
+			alertTags = append(alertTags, axisTag{yy, a.valueTextPrec(kind, pa.Value, ind.precision(kind)), k.amber})
+		}
+	}
+	taken = append(taken, tagSpans(alertTags)...)
+	drawAlertPaneTags := func() {
+		for _, at := range alertTags {
+			alertTag(p, a.axisX(r), at.y, span(at.text, size, alertInk, 0), k)
+		}
+	}
 	for _, v := range priceTicks(vBottom, vTop, count, false) {
 		yy := mid(y(v))
 		if yy < r.Y+8 || yy > r.Y+r.H-8 {
@@ -735,6 +762,11 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 	bars, _ := a.displayBars()
 	pm := mapper{v: a.view, w: r.W, h: r.H, bars: bars, iv: a.intervalMs(), sc: sc, ax: ax}
 	p.Clip(r, 0, func() {
+		for _, pa := range paneAlerts {
+			if yy := mid(y(pa.Value)); yy >= r.Y && yy <= r.Y+r.H {
+				dash(p, r.X, yy, r.X+r.W, yy, px, k.amber, "")
+			}
+		}
 		a.drawBehind(p, r, pm, k, paneID)
 		a.drawDrawings(p, r, pm, k, paneID)
 		if !retained { // the retained overlay paints the interaction
@@ -749,6 +781,7 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 			a.drawScript(canvas{p: p, r: r, x: x, y: y, from: from, to: to, bw: bw, px: px, sp: a.view.spacing, mid: mid, k: k}, ind, kind, s)
 		})
 		drawTags(p, r.X+r.W, tags, size+0.5)
+		drawAlertPaneTags()
 		return paneScale{pv, kind, sc, ax, ind.precision(kind)}
 	}
 	levels := ind.levels(kind)
@@ -823,6 +856,7 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 		}
 	})
 	drawTags(p, r.X+r.W, tags, size+0.5)
+	drawAlertPaneTags()
 	return paneScale{pv, kind, sc, ax, ind.precision(kind)}
 }
 
