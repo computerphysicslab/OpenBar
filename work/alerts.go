@@ -690,33 +690,61 @@ func (a *application) openAlertTarget(target string) {
 	a.pickAlertTarget(target)
 }
 
-// paneAlertTarget is the alert target for a pointer over an indicator
-// pane: the plot of that pane's indicator nearest the pointer, as
-// "plot:<id>:<item>", so the alert form opens with the criterion under
-// the cursor. It returns "" when no pane or indicator target applies.
-func (a *application) paneAlertTarget(hx, hy float32) (target string) {
-	defer func() {
-		tag, _, _ := strings.Cut(target, ":")
-		activeDiag.info("alert.pane_target", "alerts", "kind", tag, "found", target != "")
-	}()
+// paneAlertSeed is an alert target under the pointer in an indicator pane,
+// together with the indicator value at the pointer and its precision.
+type paneAlertSeed struct {
+	target string
+	level  float64
+	prec   int
+	kind   *indKind
+}
+
+// openPaneAlert opens the indicator alert form with the exact criterion and
+// the level under the right-click, without ever falling back to a price alert.
+func (a *application) openPaneAlert(seed paneAlertSeed) {
+	if seed.target == "" || math.IsNaN(seed.level) || math.IsInf(seed.level, 0) {
+		return
+	}
+	if !slices.ContainsFunc(a.alertTargets(a.symbol), func(o option) bool { return o.key == seed.target }) {
+		return // target vanished or was hidden since the menu opened
+	}
+	defer a.publishUI()
+	f := a.af
+	a.alertsOpen = true
+	a.af = alertForm{
+		symbol: a.symbol, target: seed.target, cond: cmp.Or(f.cond, "cross"), repeat: f.repeat,
+		price: a.valueTextPrec(seed.kind, seed.level, seed.prec), focus: true,
+		noToast: f.noToast, noDesktop: f.noDesktop, hook: f.hook, webhook: f.webhook,
+	}
+}
+
+// paneAlertSeedAt is the alert criterion and level under hx, hy when it is
+// over an indicator pane. The level uses the exact displayed scale of the
+// pane (including manual and log scales), not the last series value.
+func (a *application) paneAlertSeedAt(hx, hy float32) (paneAlertSeed, bool) {
 	lx := hx - a.plotOffset()
 	if lx < 0 || lx >= a.plotW {
-		return ""
+		return paneAlertSeed{}, false
 	}
 	pn, ok := a.paneAt(hy)
 	if !ok {
-		return ""
+		return paneAlertSeed{}, false
 	}
 	pane := strconv.FormatInt(a.indicators[pn.idx].ID, 10)
 	m, py, ok := a.mapperForPane(pane)
 	if !ok || hy < py || hy > py+m.h {
-		return ""
+		return paneAlertSeed{}, false
+	}
+	level := m.sc.at(hy-py, m.ax)
+	if math.IsNaN(level) || math.IsInf(level, 0) {
+		return paneAlertSeed{}, false
 	}
 	ind := &a.indicators[pn.idx]
 	kind, ok := kindOf(ind.Kind)
 	if !ok || kind.broken != "" || kind.key == "vpvr" {
-		return ""
+		return paneAlertSeed{}, false
 	}
+	seed := paneAlertSeed{level: level, prec: ind.precision(kind), kind: kind}
 	s := a.seriesFor(ind)
 	best, bestJ := 1e9, -1
 	for j := range kind.plots {
@@ -734,14 +762,25 @@ func (a *application) paneAlertTarget(hx, hy float32) (target string) {
 		}
 	}
 	if bestJ >= 0 {
-		return fmt.Sprintf("plot:%d:%d", ind.ID, bestJ)
+		seed.target = fmt.Sprintf("plot:%d:%d", ind.ID, bestJ)
+		return seed, true
 	}
 	if kind.script != nil {
 		for j := range kind.script.Alerts {
-			return fmt.Sprintf("cond:%d:%d", ind.ID, j)
+			seed.target = fmt.Sprintf("cond:%d:%d", ind.ID, j)
+			return seed, true
 		}
 	}
-	return ""
+	return paneAlertSeed{}, false
+}
+
+// paneAlertTarget is the alert target for a pointer over an indicator pane.
+func (a *application) paneAlertTarget(hx, hy float32) (target string) {
+	seed, ok := a.paneAlertSeedAt(hx, hy)
+	target = seed.target
+	tag, _, _ := strings.Cut(target, ":")
+	activeDiag.info("alert.pane_target", "alerts", "kind", tag, "found", ok)
+	return target
 }
 
 // editAlert opens the alerts with al in the form, to change.

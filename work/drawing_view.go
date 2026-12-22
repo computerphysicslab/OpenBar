@@ -388,20 +388,17 @@ func (a *application) drawInput(ev ui.PointerEvent, inPlot bool, pane string) bo
 		}
 		// An alert's dashed line is taken before a drawing under it: the
 		// pointer is at its level, and dragging it changes only that level.
-		if pane == "" {
-			if id := a.hitAlert(m, ev.X, ev.Y); id != 0 {
-				a.sel = 0
-				a.pressX, a.pressY = ev.X, ev.Y
-				return a.beginAlertDrag(id, 0, 0, m)
+		// Use chart coordinates for the shared hit resolver (ev.Y is pane-local here).
+		lineY := ev.Y
+		if pane != "" {
+			if _, py, ok := a.mapperForPane(pane); ok {
+				lineY = ev.Y + py
 			}
-		} else if indID, err := strconv.ParseInt(pane, 10, 64); err == nil {
-			if ind := a.indicatorByID(indID); ind != nil {
-				if pa := a.hitPaneAlert(ind, ev.Y); pa.ID != 0 {
-					a.sel = 0
-					a.pressX, a.pressY = ev.X, ev.Y
-					return a.beginAlertDrag(pa.ID, ind.ID, pa.Item, m)
-				}
-			}
+		}
+		if id, indID, item, ok := a.hitAlertLine(ev.X+a.plotOffset(), lineY); ok {
+			a.sel = 0
+			a.pressX, a.pressY = ev.X, ev.Y
+			return a.beginAlertDrag(id, indID, item, m)
 		}
 		d, h := a.hitDrawingIn(m, ev.X, ev.Y, pane)
 		fresh := d != nil && d.ID == a.justDrawn

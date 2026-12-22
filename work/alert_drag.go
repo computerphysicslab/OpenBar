@@ -121,3 +121,26 @@ func (a *application) finishAlertDrag(commit bool) {
 		a.save()
 	}
 }
+
+// hitAlertLine is the draggable alert line under chart coordinates hx, hy,
+// shared by the cursor and the press handler so they cannot disagree.
+func (a *application) hitAlertLine(hx, hy float32) (id, indID int64, item int, ok bool) {
+	if pn, found := a.paneAt(hy); found {
+		ind := a.indicatorByID(a.indicators[pn.idx].ID)
+		if ind == nil {
+			return
+		}
+		pa := a.hitPaneAlert(ind, hy-pn.y)
+		if pa.ID != 0 {
+			return pa.ID, ind.ID, pa.Item, true
+		}
+		return
+	}
+	if hy >= a.plotH || hx < a.plotOffset() || hx-a.plotOffset() >= a.plotW {
+		return
+	}
+	if id = a.hitAlert(a.mapper(), hx-a.plotOffset(), hy); id != 0 {
+		return id, 0, 0, true
+	}
+	return 0, 0, 0, false
+}

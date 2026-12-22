@@ -860,6 +860,8 @@ func (a *application) chart(t *ui.Theme, k palette) {
 			tag, _ := a.paperHitAt(hx, hy)
 			tagPart := tag.part
 			switch {
+			case a.drag == dragAlert:
+				cursor = mygostyle.CursorResizeNS
 			case a.drag == dragSep || a.drag == dragNone && over && len(a.bars) > 0 && a.sepAt(hy) >= 0:
 				cursor = mygostyle.CursorResizeRow
 			case a.drag == dragDrawing || a.drag == dragChart && math.Hypot(float64(hx-a.pressX), float64(hy-a.pressY)) > 3:
@@ -874,7 +876,10 @@ func (a *application) chart(t *ui.Theme, k palette) {
 					cursor = mygostyle.CursorResizeNS
 				}
 			case a.tool == "" && a.creating == nil && over && a.mapReady():
-				if d, h := a.drawingAt(hx, hy); h >= 0 {
+				// A line under the pointer wins the press before drawings.
+				if _, _, _, alertLine := a.hitAlertLine(hx, hy); alertLine {
+					cursor = mygostyle.CursorResizeNS
+				} else if d, h := a.drawingAt(hx, hy); h >= 0 {
 					dot = true
 				} else if d != nil {
 					cursor = mygostyle.CursorPointer
@@ -978,7 +983,7 @@ func (a *application) chart(t *ui.Theme, k palette) {
 		ContextMenu(func(m *ui.Menu) {
 			a.on(cl, func() {
 				price := math.NaN()
-				paneTarget := ""
+				var paneSeed paneAlertSeed
 				if hx >= 0 && hy >= 0 && hx < a.plotW && hy < a.plotH && a.shown.hi > a.shown.lo {
 					price = a.roundPrice(a.symbol, a.shown.at(hy, a.axis))
 					a.menuDrawing = 0
@@ -987,10 +992,10 @@ func (a *application) chart(t *ui.Theme, k palette) {
 							a.menuDrawing, a.sel = d.ID, d.ID
 						}
 					}
-				} else if t := a.paneAlertTarget(hx, hy); t != "" {
-					paneTarget = t
+				} else if seed, ok := a.paneAlertSeedAt(hx, hy); ok {
+					paneSeed = seed
 				}
-				a.chartMenu(m, price, paneTarget)
+				a.chartMenu(m, price, paneSeed)
 			})
 		}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
@@ -1309,7 +1314,7 @@ func cornerButton(k palette, text, tip string, on bool) ui.Element {
 // right-clicked on the candles, NaN elsewhere. The items have IDs, as
 // Chosen matches by place and label without one, and the rows before
 // them come and go with the price and the layout.
-func (a *application) chartMenu(m *ui.Menu, price float64, paneTarget string) {
+func (a *application) chartMenu(m *ui.Menu, price float64, paneSeed paneAlertSeed) {
 	st := &a.set.Chart
 	if d := a.drawingByID(a.menuDrawing); d != nil {
 		a.stackMenu(m, d.ID)
@@ -1326,9 +1331,9 @@ func (a *application) chartMenu(m *ui.Menu, price float64, paneTarget string) {
 	m.Item(lang.T("对比品种…")).ID("compare").OnClick(func() {
 		a.openCompareSearch()
 	})
-	if paneTarget != "" {
+	if paneSeed.target != "" {
 		m.Item(lang.T("添加警报")).ID("alert").OnClick(func() {
-			a.openAlertTarget(paneTarget)
+			a.openPaneAlert(paneSeed)
 		})
 	} else if !math.IsNaN(price) {
 		m.Item(lang.F("在 %s 添加警报…", a.commaPrice(a.symbol, price))).ID("alert").OnClick(func() {
