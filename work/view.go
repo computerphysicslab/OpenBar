@@ -984,11 +984,12 @@ func (a *application) chart(t *ui.Theme, k palette) {
 			a.on(cl, func() {
 				price := math.NaN()
 				var paneSeed paneAlertSeed
-				if hx >= 0 && hy >= 0 && hx < a.plotW && hy < a.plotH && a.shown.hi > a.shown.lo {
+				lx := hx - a.plotOffset()
+				if lx >= 0 && hy >= 0 && lx < a.plotW && hy < a.plotH && a.shown.hi > a.shown.lo {
 					price = a.roundPrice(a.symbol, a.shown.at(hy, a.axis))
 					a.menuDrawing = 0
 					if a.tool == "" && a.creating == nil {
-						if d, _ := a.hitDrawing(a.mapper(), hx, hy); d != nil {
+						if d, _ := a.hitDrawing(a.mapper(), lx, hy); d != nil {
 							a.menuDrawing, a.sel = d.ID, d.ID
 						}
 					}

@@ -652,7 +652,9 @@ func (a *application) installChartLayer(c *cell, state *chartRenderState) {
 				dot := false
 				if a.creating != nil || len(a.set.Drawings[a.symbol]) > 0 {
 					plot := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y, W: m.w, H: m.h}
-					p.Clip(plot, 0, func() { dot = a.drawDrawingInteraction(p, plot, m, k, state.hx, state.hy, state.over, "") })
+					p.Clip(plot, 0, func() {
+						dot = a.drawDrawingInteraction(p, plot, m, k, state.hx-a.plotOffset(), state.hy, state.over, "")
+					})
 					// Each indicator pane paints its own interaction with
 					// its own scale, clip and local pointer, over the base.
 					_, panes := a.layout(a.boxH - timeH)
@@ -1037,7 +1039,7 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		}
 		a.drawDrawings(p, plot, dm, k, "")
 		if !retained {
-			a.drawDrawingInteraction(p, plot, dm, k, hx, hy, over, "")
+			a.drawDrawingInteraction(p, plot, dm, k, hx-a.plotOffset(), hy, over, "")
 		}
 		a.drawPaper(p, plot, bars, v, from, to, y, k, size, px, mid)
 		a.drawRealTrading(p, plot, y, k)
@@ -1073,11 +1075,18 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 	return chartOverlay{panes, scales, dm, ref, d}
 }
 
+// crosshairSlot resolves the bar under an r-relative pointer X. hx includes
+// the left price axis, while hoverSlot works in plot-local coordinates.
+func (a *application) crosshairSlot(hx float32) (int, int64) {
+	return a.hoverSlot(hx - a.plotOffset())
+}
+
 func (a *application) drawCrosshair(p *ui.Painter, r ui.Rect, k palette, hx, hy float32, over bool, timer *barCountdown, o chartOverlay) {
 	st := &a.set.Chart
 	m := o.mapper
 	bars, v, n := m.bars, m.v, len(m.bars)
-	plot := ui.Rect{X: r.X, Y: r.Y, W: m.w, H: m.h}
+	lx := hx - a.plotOffset() // hx is relative to r; hit tests are plot-local
+	plot := ui.Rect{X: r.X + a.plotOffset(), Y: r.Y, W: m.w, H: m.h}
 	if a.ruler.state != rulerOff {
 		p.Clip(plot, 0, func() { a.drawMeasure(p, plot, m, k) })
 	}
@@ -1103,8 +1112,8 @@ func (a *application) drawCrosshair(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 
 	// The crosshair runs down every pane; its line across, and the label on
 	// the axis, are in the pane the pointer is in.
-	if over && hx >= 0 && hx < plot.W && hy >= 0 && r.Y+hy < bottom {
-		slot, t := a.hoverSlot(hx)
+	if over && lx >= 0 && lx < plot.W && hy >= 0 && r.Y+hy < bottom {
+		slot, t := a.crosshairSlot(hx)
 		cx, cy := mid(plot.X+v.x(slot, plot.W, n)), mid(r.Y+hy)
 		cross := st.Cross.or(k.cross)
 		dash(p, cx, plot.Y, cx, bottom, px, cross, st.CrossStyle)
