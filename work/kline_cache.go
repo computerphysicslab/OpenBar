@@ -338,6 +338,54 @@ func (f *cachedBarFeed) CachedHistoryBefore(ctx context.Context, symbol, interva
 	return nil
 }
 
+// repairGaps fills holes inside a chronological bar series from the underlying
+// feed. It never invents bars: any range the feed cannot supply stays a gap and
+// the chart must show it as such instead of compressing it into one bar step.
+func (f *cachedBarFeed) repairGaps(ctx context.Context, symbol, interval string, bars []market.Bar, ivMs int64) []market.Bar {
+	if ivMs <= 0 || len(bars) < 2 || ctx.Err() != nil {
+		return bars
+	}
+	var fill []market.Bar
+	for i := 1; i < len(bars); i++ {
+		if ctx.Err() != nil {
+			break
+		}
+		prev, next := bars[i-1].T, bars[i].T
+		missing := (next-prev)/ivMs - 1
+		if missing <= 0 || missing > 5000 {
+			continue
+		}
+		end := next - 1
+		limit := int(missing) + 2
+		if limit > 1000 {
+			limit = 1000
+		}
+		got, err := f.Feed.Klines(ctx, symbol, interval, end, limit)
+		if err != nil {
+			continue
+		}
+		for _, b := range got {
+			if b.T > prev && b.T < next && b.T%ivMs == prev%ivMs {
+				fill = append(fill, b)
+			}
+		}
+	}
+	if len(fill) == 0 {
+		return bars
+	}
+	fill = mergeKlines(nil, fill)
+	key := f.identity
+	key.Symbol, key.Interval = symbol, interval
+	file := key.path(f.root)
+	// Persist in full pages so coverage records exactly what was verified.
+	for start := 0; start < len(fill); start += 1000 {
+		stop := min(start+1000, len(fill))
+		page := fill[start:stop]
+		f.save(file, key, page, page[len(page)-1].T, len(page))
+	}
+	return mergeKlines(bars, fill)
+}
+
 func (f *cachedBarFeed) InitialKlines(ctx context.Context, symbol, interval string, limit int, preview func([]market.Bar)) ([]market.Bar, error) {
 	if preview != nil && limit > 0 && f.root != "" && ctx.Err() == nil {
 		key := f.identity

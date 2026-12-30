@@ -868,6 +868,19 @@ func (a *application) feed(ctx context.Context, f *sharedFeed, feed market.Feed,
 		return
 	}
 	initialBars, initialErr := bars, err
+	// A cached history can contain internal holes (e.g. after an outage).
+	// Repair them against the feed before showing the series, otherwise the
+	// index-based x axis compresses the hole and shifts every later bar in time.
+	if initialErr == nil && len(initialBars) > 1 && !previewed {
+		if cf, ok := feed.(*cachedBarFeed); ok {
+			if spec, ok := intervalOf(iv); ok && spec.ms > 0 {
+				if fixed := cf.repairGaps(ctx, sym, iv, initialBars, spec.ms); len(fixed) > len(initialBars) {
+					initialBars = fixed
+					bars = fixed
+				}
+			}
+		}
+	}
 	a.postStream(sym, nil, func() {
 		activeDiag.info("feed.first_data", "feed", "count", len(initialBars), "err", diagErrClass(initialErr), "preview", previewed)
 		if previewed && initialErr != nil {
