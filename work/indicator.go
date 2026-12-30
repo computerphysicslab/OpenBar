@@ -173,7 +173,7 @@ var indKinds = []indKind{
 		params: []paramDef{
 			pnum("周期", 14, 1, 500, 1), plevel("超买", 70, 0, 100, 1), plevel("超卖", 30, 0, 100, 1),
 			pnumQuiet("快线EMA周期", 76, 1, 1000, 1), pnumQuiet("慢线EMA周期", 334, 1, 1000, 1),
-			pnumQuiet("距离增益", 0.33, 0.01, 5, 0.01),
+			pnumQuiet("距离增益", 0.375, 0.01, 5, 0.01),
 		},
 		plots: []plotDef{
 			line("RSI", "#7e57c2"),
@@ -516,6 +516,14 @@ func (ind *indicator) fix() bool {
 			ind.Height = defaultPaneHeight
 		}
 		return true
+	}
+	// b24a57e auto-padded legacy RSI profiles with these 9/21 defaults;
+	// migrate that exact auto-generated signature once to the price-EMA
+	// projection defaults, leaving any user-edited profile untouched.
+	if ind.Kind == "rsi" && len(ind.Params) == 6 &&
+		ind.Params[0] == 14 && ind.Params[1] == 70 && ind.Params[2] == 30 &&
+		ind.Params[3] == 9 && ind.Params[4] == 21 && ind.Params[5] == 0.33 {
+		ind.Params = []float64{14, 70, 30, 76, 334, 0.375}
 	}
 	ps := make([]float64, len(k.params))
 	for j, pd := range k.params {
@@ -980,7 +988,9 @@ func calcMACD(b []market.Bar, c func(int) float64, p []float64, out [][]float64,
 // means "this EMA touches the price" and the gap between lines is the bps gap
 // between the EMAs. Layout: out[0]=RSI, out[1]=slow distance, out[2]=fast
 // distance, out[3]=rise RMA, out[4]=fall RMA, out[5]=slow EMA state,
-// out[6]=fast EMA state.
+// out[6]=fast EMA state. The two distance plots are anchored to RSI:
+// P = RSI + gain*1e4*(EMA - close)/close, so 50 is no longer a special level;
+// a line touches RSI exactly when that EMA touches the close.
 func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64, from int) {
 	n := iparam(p, 0)
 	rsi, up, down := out[0], out[3], out[4]
@@ -1008,7 +1018,7 @@ func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64
 		}
 	}
 
-	fastN, slowN, gain := 76, 334, 0.33
+	fastN, slowN, gain := 76, 334, 0.375
 	if len(p) > 3 {
 		fastN = iparam(p, 3)
 	}
@@ -1032,16 +1042,17 @@ func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64
 	smoothRSIEMA(fastEma, series, from, fastN, 2/float64(fastN+1), srcAt)
 	smoothRSIEMA(slowEma, series, from, slowN, 2/float64(slowN+1), srcAt)
 	for i := from; i < len(b); i++ {
-		close := src(i)
+		close, r := src(i), rsi[i]
 		out[1][i], out[2][i] = nan, nan
-		if close <= 0 || math.IsNaN(close) {
+		if close <= 0 || math.IsNaN(close) || math.IsNaN(r) {
 			continue
 		}
+		factor := gain * 1e4 / close
 		if !math.IsNaN(slowEma[i]) {
-			out[1][i] = 50 + gain*1e4*(slowEma[i]-close)/close
+			out[1][i] = r + factor*(slowEma[i]-close)
 		}
 		if !math.IsNaN(fastEma[i]) {
-			out[2][i] = 50 + gain*1e4*(fastEma[i]-close)/close
+			out[2][i] = r + factor*(fastEma[i]-close)
 		}
 	}
 }
