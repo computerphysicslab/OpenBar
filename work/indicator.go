@@ -55,6 +55,12 @@ func pnum(name string, def, lo, hi, step float64) paramDef {
 	return paramDef{name: name, def: def, lo: lo, hi: hi, step: step}
 }
 
+func pnumQuiet(name string, def, lo, hi, step float64) paramDef {
+	p := pnum(name, def, lo, hi, step)
+	p.quiet = true
+	return p
+}
+
 type paramDef struct {
 	name              string
 	def, lo, hi, step float64
@@ -164,9 +170,16 @@ var indKinds = []indKind{
 		plots:  []plotDef{line("DIF", "#2962ff"), line("DEA", "#ff6d00"), {name: "柱", color: barUp, down: barDown, style: plotHist}},
 		state:  2, levels: []float64{0}, calc: calcMACD},
 	{key: "rsi", short: "RSI", name: "相对强弱指数", pane: true, decimals: 2, source: true, category: "震荡",
-		params: []paramDef{pnum("周期", 14, 1, 500, 1), plevel("超买", 70, 0, 100, 1), plevel("超卖", 30, 0, 100, 1)},
-		plots:  []plotDef{line("RSI", "#7e57c2")},
-		state:  2, levels: []float64{70, 30}, band: true, calc: calcRSI},
+		params: []paramDef{
+			pnum("周期", 14, 1, 500, 1), plevel("超买", 70, 0, 100, 1), plevel("超卖", 30, 0, 100, 1),
+			pnumQuiet("快线EMA周期", 9, 1, 500, 1), pnumQuiet("慢线EMA周期", 21, 1, 500, 1),
+		},
+		plots: []plotDef{
+			line("RSI", "#7e57c2"),
+			line("慢线EMA", "#1b5e20"),
+			line("快线EMA", "#e65100"),
+		},
+		state: 2, levels: []float64{70, 30}, band: true, calc: calcRSI},
 	{key: "kdj", short: "KDJ", name: "随机指标", alias: "Stochastic", pane: true, decimals: 2, category: "震荡",
 		params: []paramDef{
 			pnum("周期", 9, 1, 500, 1), pnum("K 平滑", 3, 1, 100, 1), pnum("D 平滑", 3, 1, 100, 1),
@@ -961,11 +974,12 @@ func calcMACD(b []market.Bar, c func(int) float64, p []float64, out [][]float64,
 	}
 }
 
-// calcRSI is Wilder's: the RMAs of the rises and of the falls from one close
-// (or other source) to the next, which it keeps after its plot.
+// calcRSI is Wilder's RSI plus a fast and a slow EMA of the RSI itself,
+// seeded from the SMA of the first N valid RSI values. Layout:
+// out[0]=RSI, out[1]=slow EMA, out[2]=fast EMA, out[3]=rise RMA, out[4]=fall RMA.
 func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64, from int) {
 	n := iparam(p, 0)
-	rsi, up, down := out[0], out[1], out[2]
+	rsi, up, down := out[0], out[3], out[4]
 	change := func(i int) float64 {
 		if i == 0 {
 			return nan
@@ -988,6 +1002,52 @@ func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64
 		default:
 			rsi[i] = 100 - 100/(1+up[i]/down[i])
 		}
+	}
+
+	fastN, slowN := 9, 21
+	if len(p) > 3 {
+		fastN = iparam(p, 3)
+	}
+	if len(p) > 4 {
+		slowN = iparam(p, 4)
+	}
+	smoothRSIEMA(out[1], rsi, from, slowN, 2/float64(slowN+1))
+	smoothRSIEMA(out[2], rsi, from, fastN, 2/float64(fastN+1))
+}
+
+// smoothRSIEMA computes an EMA over the RSI series with an SMA seed at the
+// first n valid RSI values. On a live tick that arrives before the EMA has
+// seeded, it walks back only to the start of the current valid RSI run (at
+// most the RSI period plus n bars), never over the whole history.
+func smoothRSIEMA(out, rsi []float64, from, n int, alpha float64) {
+	start, seed := from, 0
+	if from > 0 && math.IsNaN(out[from-1]) {
+		for start > 0 && !math.IsNaN(rsi[start-1]) {
+			start--
+		}
+		seed = start + n - 1
+	}
+	beta := 1 - alpha
+	for i := start; i < len(rsi); i++ {
+		v := rsi[i]
+		if math.IsNaN(v) {
+			seed = i + n
+			out[i] = nan
+			continue
+		}
+		if i > 0 && !math.IsNaN(out[i-1]) {
+			out[i] = alpha*v + beta*out[i-1]
+			continue
+		}
+		if i < seed {
+			out[i] = nan
+			continue
+		}
+		sum := 0.0
+		for j := i - n + 1; j <= i; j++ {
+			sum += rsi[j]
+		}
+		out[i] = sum / float64(n)
 	}
 }
 

@@ -32,8 +32,10 @@ func TestRSIPaneContextAlertUsesClickLevel(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	if a.af.target != "plot:"+pane+":0" {
-		t.Fatalf("target %q, want %q", a.af.target, "plot:"+pane+":0")
+	// RSI now has three plots (RSI, slow EMA, fast EMA); the closest one to
+	// the click wins, while the level must still be the clicked one.
+	if !strings.HasPrefix(a.af.target, "plot:"+pane+":") {
+		t.Fatalf("target %q, want a plot of pane %s", a.af.target, pane)
 	}
 	if a.af.price != wantText {
 		t.Fatalf("form price %q, want the clicked level %q", a.af.price, wantText)
