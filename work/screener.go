@@ -131,7 +131,10 @@ func evaluateScreenerRowAt(sym string, bars []market.Bar, ivMs, nowMs int64) scr
 	closeSrc := func(i int) float64 { return bars[i].C }
 
 	// Wilder RSI(14).
-	rsiOut := [][]float64{make([]float64, n), make([]float64, n), make([]float64, n), make([]float64, n), make([]float64, n)}
+	rsiOut := make([][]float64, 7)
+	for i := range rsiOut {
+		rsiOut[i] = make([]float64, n)
+	}
 	calcRSI(bars, closeSrc, []float64{14}, rsiOut, 0)
 	row.RSI = rsiOut[0][n-1]
 

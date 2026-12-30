@@ -172,14 +172,15 @@ var indKinds = []indKind{
 	{key: "rsi", short: "RSI", name: "相对强弱指数", pane: true, decimals: 2, source: true, category: "震荡",
 		params: []paramDef{
 			pnum("周期", 14, 1, 500, 1), plevel("超买", 70, 0, 100, 1), plevel("超卖", 30, 0, 100, 1),
-			pnumQuiet("快线EMA周期", 9, 1, 500, 1), pnumQuiet("慢线EMA周期", 21, 1, 500, 1),
+			pnumQuiet("快线EMA周期", 76, 1, 1000, 1), pnumQuiet("慢线EMA周期", 334, 1, 1000, 1),
+			pnumQuiet("距离增益", 0.33, 0.01, 5, 0.01),
 		},
 		plots: []plotDef{
 			line("RSI", "#7e57c2"),
-			line("慢线EMA", "#1b5e20"),
-			line("快线EMA", "#e65100"),
+			line("慢线距离", "#1b5e20"),
+			line("快线距离", "#e65100"),
 		},
-		state: 2, levels: []float64{70, 30}, band: true, calc: calcRSI},
+		state: 4, levels: []float64{70, 30}, band: true, calc: calcRSI},
 	{key: "kdj", short: "KDJ", name: "随机指标", alias: "Stochastic", pane: true, decimals: 2, category: "震荡",
 		params: []paramDef{
 			pnum("周期", 9, 1, 500, 1), pnum("K 平滑", 3, 1, 100, 1), pnum("D 平滑", 3, 1, 100, 1),
@@ -974,9 +975,12 @@ func calcMACD(b []market.Bar, c func(int) float64, p []float64, out [][]float64,
 	}
 }
 
-// calcRSI is Wilder's RSI plus a fast and a slow EMA of the RSI itself,
-// seeded from the SMA of the first N valid RSI values. Layout:
-// out[0]=RSI, out[1]=slow EMA, out[2]=fast EMA, out[3]=rise RMA, out[4]=fall RMA.
+// calcRSI is Wilder's RSI plus the signed distance of two price EMAs to the
+// close, projected onto the RSI pane: 50 + gain*1e4*(EMA - close)/close, so 50
+// means "this EMA touches the price" and the gap between lines is the bps gap
+// between the EMAs. Layout: out[0]=RSI, out[1]=slow distance, out[2]=fast
+// distance, out[3]=rise RMA, out[4]=fall RMA, out[5]=slow EMA state,
+// out[6]=fast EMA state.
 func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64, from int) {
 	n := iparam(p, 0)
 	rsi, up, down := out[0], out[3], out[4]
@@ -1004,32 +1008,59 @@ func calcRSI(b []market.Bar, src func(int) float64, p []float64, out [][]float64
 		}
 	}
 
-	fastN, slowN := 9, 21
+	fastN, slowN, gain := 76, 334, 0.33
 	if len(p) > 3 {
 		fastN = iparam(p, 3)
 	}
 	if len(p) > 4 {
 		slowN = iparam(p, 4)
 	}
-	smoothRSIEMA(out[1], rsi, from, slowN, 2/float64(slowN+1))
-	smoothRSIEMA(out[2], rsi, from, fastN, 2/float64(fastN+1))
+	if len(p) > 5 && p[5] > 0 {
+		gain = p[5]
+	}
+	series := make([]float64, len(b))
+	for i := range b {
+		series[i] = src(i)
+	}
+	fastEma, slowEma := out[6], out[5]
+	if from == 0 {
+		for i := range fastEma {
+			fastEma[i], slowEma[i] = nan, nan
+		}
+	}
+	srcAt := func(i int) float64 { return series[i] }
+	smoothRSIEMA(fastEma, series, from, fastN, 2/float64(fastN+1), srcAt)
+	smoothRSIEMA(slowEma, series, from, slowN, 2/float64(slowN+1), srcAt)
+	for i := from; i < len(b); i++ {
+		close := src(i)
+		out[1][i], out[2][i] = nan, nan
+		if close <= 0 || math.IsNaN(close) {
+			continue
+		}
+		if !math.IsNaN(slowEma[i]) {
+			out[1][i] = 50 + gain*1e4*(slowEma[i]-close)/close
+		}
+		if !math.IsNaN(fastEma[i]) {
+			out[2][i] = 50 + gain*1e4*(fastEma[i]-close)/close
+		}
+	}
 }
 
-// smoothRSIEMA computes an EMA over the RSI series with an SMA seed at the
-// first n valid RSI values. On a live tick that arrives before the EMA has
-// seeded, it walks back only to the start of the current valid RSI run (at
-// most the RSI period plus n bars), never over the whole history.
-func smoothRSIEMA(out, rsi []float64, from, n int, alpha float64) {
+// smoothRSIEMA computes an EMA over the source series with an SMA seed at the
+// first n valid values. On a live tick that arrives before the EMA has seeded,
+// it walks back only to the start of the current valid run (at most n+1 bars),
+// never over the whole history.
+func smoothRSIEMA(out, srcSeries []float64, from, n int, alpha float64, src func(int) float64) {
 	start, seed := from, 0
 	if from > 0 && math.IsNaN(out[from-1]) {
-		for start > 0 && !math.IsNaN(rsi[start-1]) {
+		for start > 0 && !math.IsNaN(srcSeries[start-1]) {
 			start--
 		}
 		seed = start + n - 1
 	}
 	beta := 1 - alpha
-	for i := start; i < len(rsi); i++ {
-		v := rsi[i]
+	for i := start; i < len(srcSeries); i++ {
+		v := src(i)
 		if math.IsNaN(v) {
 			seed = i + n
 			out[i] = nan
@@ -1039,13 +1070,13 @@ func smoothRSIEMA(out, rsi []float64, from, n int, alpha float64) {
 			out[i] = alpha*v + beta*out[i-1]
 			continue
 		}
-		if i < seed {
+		if i < n-1 || i < seed {
 			out[i] = nan
 			continue
 		}
 		sum := 0.0
 		for j := i - n + 1; j <= i; j++ {
-			sum += rsi[j]
+			sum += srcSeries[j]
 		}
 		out[i] = sum / float64(n)
 	}

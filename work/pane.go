@@ -700,9 +700,6 @@ func (a *application) drawPane(p *ui.Painter, r ui.Rect, ind *indicator, x func(
 		d := max(math.Abs(hi)*0.01, 1e-8)
 		lo, hi = lo-d, hi+d
 	}
-	if kind != nil && kind.key == "rsi" {
-		lo, hi = 0, 100 // RSI and its EMAs live on a fixed 0..100 domain
-	}
 	sc := prices{lo: lo, hi: hi}
 	if pv.scale.manual {
 		sc = pv.scale
