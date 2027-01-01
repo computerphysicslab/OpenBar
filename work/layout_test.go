@@ -516,7 +516,7 @@ func TestSyncTime(t *testing.T) {
 	if one.view.offset > -5 {
 		t.Fatalf("not dragged: offset %v", one.view.offset)
 	}
-	if same.view != one.view {
+	if same.view.spacing != one.view.spacing || same.view.offset != one.view.offset {
 		t.Fatalf("the chart of the same bars at %+v, the dragged one at %+v", same.view, one.view)
 	}
 	edge := timeAt(one.bars, one.view.right(len(one.bars)), 3_600_000)

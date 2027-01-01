@@ -805,12 +805,15 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		}
 	}
 	a.shown = sc
-	dm := mapper{v: v, w: plot.W, h: plot.H, bars: bars, iv: a.intervalMs(), sc: sc, ax: ax}
+	ivMs := a.intervalMs()
+	if v.hasTime(n) {
+		ivMs = v.tm.ivMs
+	}
+	dm := mapper{v: v, w: plot.W, h: plot.H, bars: bars, iv: ivMs, sc: sc, ax: ax}
 	y := func(price float64) float32 { return plot.Y + sc.y(price, ax) }
 	priceAt := func(py float32) float64 { return sc.at(py-plot.Y, ax) }
 	last := bars[n-1]
 	d := a.chartDecimals(last.C)
-	ivMs := a.intervalMs()
 	axisX := a.axisX(plot) + 8
 	size, textCol := float32(st.TextSize), st.TextColor.or(k.muted)
 	priceText := func(price float64) string {
@@ -929,8 +932,14 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		labelled = m.y
 	}
 	vgrid := st.VertColor.or(k.grid)
-	for _, t := range timeTicks(bars, from, to, ivMs, v.spacing, st.loc(), st.Clock12) {
-		xx := mid(plot.X + v.x(t.i, plot.W, n))
+	var ticks []tick
+	if v.hasTime(n) {
+		ticks = timeTicksSlots(bars, v.index(0, plot.W, n), v.index(plot.W, plot.W, n), ivMs, v.spacing, st.loc(), st.Clock12)
+	} else {
+		ticks = timeTicks(bars, from, to, ivMs, v.spacing, st.loc(), st.Clock12)
+	}
+	for _, t := range ticks {
+		xx := mid(plot.X + v.xf(float32(t.i), plot.W, n))
 		if xx < plot.X+24 || xx > plot.X+plot.W-24 {
 			continue
 		}
@@ -949,8 +958,14 @@ func (a *application) drawChartBase(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 		if st.BreakWidth%2 == 0 {
 			at = snap // an even width is sharp on a pixel's edge
 		}
-		for _, b := range dayBreaks(bars, from, to, ivMs, a.dayOf()) {
-			xx := at(plot.X + v.x(b.i, plot.W, n) + (b.frac-0.5)*v.spacing)
+		var breaks []dayBreak
+		if v.hasTime(n) {
+			breaks = dayBreaksSlots(bars, v.index(0, plot.W, n), min(v.index(plot.W, plot.W, n), v.tm.slots[n-1]), ivMs, a.dayOf())
+		} else {
+			breaks = dayBreaks(bars, from, to, ivMs, a.dayOf())
+		}
+		for _, b := range breaks {
+			xx := at(plot.X + v.xf(float32(b.i), plot.W, n) + (b.frac-0.5)*v.spacing)
 			if xx >= plot.X && xx <= plot.X+plot.W {
 				dash(p, xx, plot.Y, xx, bottom, w, col, st.BreakStyle)
 			}
@@ -1113,8 +1128,8 @@ func (a *application) drawCrosshair(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 	// The crosshair runs down every pane; its line across, and the label on
 	// the axis, are in the pane the pointer is in.
 	if over && lx >= 0 && lx < plot.W && hy >= 0 && r.Y+hy < bottom {
-		slot, t := a.crosshairSlot(hx)
-		cx, cy := mid(plot.X+v.x(slot, plot.W, n)), mid(r.Y+hy)
+		_, t := a.crosshairSlot(hx)
+		cx, cy := mid(plot.X+v.xf(v.index(lx, plot.W, n), plot.W, n)), mid(r.Y+hy)
 		cross := st.Cross.or(k.cross)
 		dash(p, cx, plot.Y, cx, bottom, px, cross, st.CrossStyle)
 		across := func(top, h float32, text string) {
@@ -1159,7 +1174,11 @@ func (a *application) drawCrosshair(p *ui.Painter, r ui.Rect, k palette, hx, hy 
 				label(p, axisX, cy, span(priceText(pr), size+0.5, k.onLabel, 0), alignStart)
 			}
 		}
-		ts := span(st.crossTime(timeAt(bars, float32(i), ivMs), ivMs), size+0.5, k.onLabel, 0)
+		syncedT := timeAt(bars, float32(i), ivMs)
+		if i >= 0 && i < n {
+			syncedT = bars[i].T
+		}
+		ts := span(st.crossTime(syncedT, ivMs), size+0.5, k.onLabel, 0)
 		w, _ := paintTextSize(p, 0, ts)
 		bx := min(max(cx-w/2-8, plot.X), plot.X+plot.W-w-16)
 		p.Fill(ui.Rect{X: bx, Y: bottom + 3, W: w + 16, H: timeH - 6}, k.label, 2)

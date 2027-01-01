@@ -406,19 +406,46 @@ func (a *application) displayBars() ([]market.Bar, float64) {
 	return a.displayBarsOf(a.bars)
 }
 
+// syncTimeMap attaches the continuous interval-slot map for the displayed
+// bars to the cell's view, rebuilding it only when the visible series changes.
+func (a *application) syncTimeMap(bars []market.Bar) {
+	iv := a.intervalMs()
+	n := len(bars)
+	// Renko bricks are price-driven, not uniform time slots: their horizontal
+	// axis intentionally counts bricks, so keep the ordinal geometry.
+	if n == 0 || iv <= 0 || a.set.Chart.Type == "renko" {
+		a.timeSlots = nil
+		a.view.tm = nil
+		return
+	}
+	first, last := bars[0], bars[n-1]
+	if a.timeSlots != nil && a.timeCacheGen == a.gen && a.timeCacheN == n &&
+		a.timeCacheIv == iv && a.timeCacheFirst == first && a.timeCacheLast == last {
+		a.view.tm = a.timeSlots
+		return
+	}
+	a.timeSlots = newTimeMap(bars, iv)
+	a.timeCacheGen, a.timeCacheN, a.timeCacheIv = a.gen, n, iv
+	a.timeCacheFirst, a.timeCacheLast = first, last
+	a.view.tm = a.timeSlots
+}
+
 func (a *application) displayBarsOf(bars []market.Bar) ([]market.Bar, float64) {
 	n := len(bars)
 	if n == 0 {
+		a.syncTimeMap(nil)
 		return nil, 0
 	}
 	typ := a.set.Chart.Type
 	if typ != "heikin" && typ != "renko" {
+		a.syncTimeMap(bars)
 		return bars, 0
 	}
 	box := a.set.Chart.RenkoBox
 	first, last := bars[0], bars[n-1]
 	c := &a.dispCache
 	if c.typ == typ && c.renkoBox == box && c.gen == a.gen && c.n == n && c.first == first && c.last == last && len(c.bars) > 0 {
+		a.syncTimeMap(c.bars)
 		return c.bars, c.brickSize
 	}
 	var out []market.Bar
@@ -429,6 +456,7 @@ func (a *application) displayBarsOf(bars []market.Bar) ([]market.Bar, float64) {
 		out, brick = renkoBars(bars, box)
 	}
 	*c = displayBarCache{typ: typ, renkoBox: box, gen: a.gen, n: n, first: first, last: last, bars: out, brickSize: brick}
+	a.syncTimeMap(out)
 	return out, brick
 }
 

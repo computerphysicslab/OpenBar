@@ -258,7 +258,7 @@ func TestNewChartTypesUI(t *testing.T) {
 	if !slices.Equal(a.bars, origBars) {
 		t.Fatal("switching through Heikin Ashi / Renko / Baseline mutated a.bars")
 	}
-	if a.view != origView {
+	if a.view.spacing != origView.spacing || a.view.offset != origView.offset {
 		t.Fatalf("switching chart types mutated a.view: got %+v, want %+v", a.view, origView)
 	}
 
@@ -724,7 +724,7 @@ func TestRenkoNavigationAndSyncParity(t *testing.T) {
 		la.syncTime()
 	})
 	ltt.Frame()
-	if c1.view != c0.view {
+	if c1.view.spacing != c0.view.spacing || c1.view.offset != c0.view.offset {
 		t.Fatalf("Candle syncTime after Renko switch: c1=%+v c0=%+v", c1.view, c0.view)
 	}
 	_ = tt

@@ -229,7 +229,7 @@ func TestPineHistoryFetchesOnlyUntilScriptRecovers(t *testing.T) {
 		if s.vm.Err != nil || len(a.bars) != 3000 || s.at(0, last) != 3000 || s.at(1, last) != 300455 {
 			t.Fatalf("recovery bars=%d error=%v plots=%v", len(a.bars), s.vm.Err, s.out)
 		}
-		if a.view != view || a.scale != scale || !slices.Equal(ind.Params, params) || a.bars[last].C != 100.5 {
+		if a.view.spacing != view.spacing || a.view.offset != view.offset || a.scale != scale || !slices.Equal(ind.Params, params) || a.bars[last].C != 100.5 {
 			t.Fatal("recovery changed viewport, parameters or live tail")
 		}
 		if a.feedPage == shared || !slices.Equal(a.feedPage.bars, a.bars) {
@@ -385,7 +385,7 @@ func TestPineHistoryIgnoresStalePage(t *testing.T) {
 			}
 			before, view := slices.Clone(a.bars), a.view
 			posts[0]()
-			if !slices.Equal(a.bars, before) || a.view != view {
+			if !slices.Equal(a.bars, before) || a.view.spacing != view.spacing || a.view.offset != view.offset {
 				t.Fatal("stale page changed chart")
 			}
 		})

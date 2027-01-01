@@ -257,7 +257,7 @@ func (a *application) syncTime() {
 	a.clampView(&v, a.plotW, n)
 	_, to := v.span(a.plotW, n)
 	newest := to >= n-1
-	edge := timeAt(srcBars, v.right(n), a.intervalMs())
+	edge := edgeTimeAt(srcBars, v, n, a.intervalMs())
 	renko := a.set.Chart.Type == "renko"
 	for _, c := range a.cells[:a.shownCells()] {
 		if c == src || len(c.bars) == 0 || c.plotW <= 0 {
@@ -279,7 +279,7 @@ func (a *application) syncTime() {
 			case newest:
 				a.view.offset = a.home()
 			default:
-				a.view.offset = indexAt(bars, edge, a.intervalMs()) - float32(m-1)
+				a.view.offset = offsetForTime(bars, edge, m, a.intervalMs(), a.set.Chart.Type != "renko")
 			}
 			a.clampView(&a.view, a.plotW, m)
 		})

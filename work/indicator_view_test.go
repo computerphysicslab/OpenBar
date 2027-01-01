@@ -698,7 +698,7 @@ func TestPaneSeparatorDrags(t *testing.T) {
 	if d := after[1].h - panes[1].h; math.Abs(float64(d-60)) > 0.5 || math.Abs(float64(after[0].h-panes[0].h+60)) > 0.5 {
 		t.Fatalf("dragged 60 up: MACD %v → %v, RSI %v → %v", panes[0].h, after[0].h, panes[1].h, after[1].h)
 	}
-	if a.view != before || a.drag != dragNone {
+	if a.view.spacing != before.spacing || a.view.offset != before.offset || a.drag != dragNone {
 		t.Fatal("dragging the line moved the chart")
 	}
 	y = chartTop(a) + after[0].y

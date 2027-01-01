@@ -1199,7 +1199,7 @@ func (a *application) olderCame(got []market.Bar, err error) {
 			if a.plotW > 0 {
 				a.clampView(&v, a.plotW, len(before))
 			}
-			edgeT = timeAt(before, v.right(len(before)), a.intervalMs())
+			edgeT = edgeTimeAt(before, v, len(before), a.intervalMs())
 		} else {
 			pinRenko = false
 		}
@@ -1210,7 +1210,7 @@ func (a *application) olderCame(got []market.Bar, err error) {
 	}
 	if pinRenko {
 		if after, _ := a.displayBars(); len(after) > 0 {
-			a.view.offset = indexAt(after, edgeT, a.intervalMs()) - float32(len(after)-1)
+			a.view.offset = offsetForTime(after, edgeT, len(after), a.intervalMs(), a.set.Chart.Type != "renko")
 			if a.plotW > 0 {
 				a.clampView(&a.view, a.plotW, len(after))
 			}

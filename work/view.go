@@ -1401,7 +1401,7 @@ func (a *application) chartMenu(m *ui.Menu, price float64, paneSeed paneAlertSee
 // resetView goes back to the newest bar at the default zoom, the prices
 // fitted, the panes' too.
 func (a *application) resetView() {
-	a.view, a.scale = view{spacing: defaultView().spacing, offset: a.home()}, prices{}
+	a.view, a.scale = view{spacing: defaultView().spacing, offset: a.home(), tm: a.timeSlots}, prices{}
 	for _, pv := range a.paneViews {
 		pv.scale = prices{}
 	}

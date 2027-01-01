@@ -227,6 +227,9 @@ type mapper struct {
 // between their opening times, and past either end it counts bar sizes.
 func (m mapper) idx(t int64) float64 {
 	n := len(m.bars)
+	if m.v.hasTime(n) {
+		return float64(t-m.v.tm.originT) / float64(m.v.tm.ivMs)
+	}
 	i := sort.Search(n, func(i int) bool { return m.bars[i].T >= t })
 	switch {
 	case i < n && m.bars[i].T == t:
@@ -243,6 +246,9 @@ func (m mapper) idx(t int64) float64 {
 // timeAt is the inverse of idx.
 func (m mapper) timeAt(f float64) int64 {
 	n := len(m.bars)
+	if m.v.hasTime(n) {
+		return m.v.tm.originT + int64(math.Round(f*float64(m.v.tm.ivMs)))
+	}
 	switch {
 	case f >= float64(n-1):
 		return m.bars[n-1].T + int64(math.Round((f-float64(n-1))*float64(m.iv)))

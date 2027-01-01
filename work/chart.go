@@ -171,36 +171,162 @@ const (
 	keepBars   = 4 // bars that stay in sight however far it is scrolled
 )
 
+// timeMap maps bar indices onto continuous wall-clock slots of ivMs each.
+// slots[i] = (bars[i].T - originT) / ivMs. With a gap in the loaded series,
+// slots jumps by the number of missing intervals instead of compressing the
+// gap into one bar step; virtual positions past slots[n-1] belong to future
+// time, even though no bar exists there yet.
+type timeMap struct {
+	originT int64
+	ivMs    int64
+	slots   []float32
+}
+
+// inferBarInterval finds the regular interval from consecutive bar
+// timestamps, falling back to the chart's declared interval when there are
+// too few regular steps (Renko bricks, for instance). Using the observed
+// spacing keeps the continuous axis correct even if a series arrives with
+// gaps or a test fixture's declared interval differs from its bars.
+func inferBarInterval(bars []market.Bar, fallback int64) int64 {
+	if len(bars) < 2 {
+		return fallback
+	}
+	best := int64(0)
+	limit := min(len(bars)-1, 200)
+	for i := 0; i < limit; i++ {
+		d := bars[i+1].T - bars[i].T
+		if d <= 0 {
+			continue
+		}
+		if best == 0 || d < best {
+			best = d
+		}
+	}
+	if best <= 0 {
+		return fallback
+	}
+	return best
+}
+
+func newTimeMap(bars []market.Bar, ivMs int64) *timeMap {
+	if len(bars) == 0 || ivMs <= 0 {
+		return nil
+	}
+	ivMs = inferBarInterval(bars, ivMs)
+	origin := bars[0].T
+	slots := make([]float32, len(bars))
+	last := slots[0]
+	for i, b := range bars {
+		s := float32(float64(b.T-origin) / float64(ivMs))
+		if i > 0 && s < last {
+			s = last
+		}
+		slots[i] = s
+		last = s
+	}
+	return &timeMap{originT: origin, ivMs: ivMs, slots: slots}
+}
+
+// timeAtSlot is the wall-clock time of a continuous slot.
+func (tm *timeMap) timeAtSlot(s float32) int64 {
+	return tm.originT + int64(math.Round(float64(s)*float64(tm.ivMs)))
+}
+
+// edgeTimeAt returns the wall-clock time at the right edge of v for bars.
+func edgeTimeAt(bars []market.Bar, v view, n int, ivMs int64) int64 {
+	if v.hasTime(n) {
+		return v.tm.timeAtSlot(v.right(n))
+	}
+	return timeAt(bars, v.right(n), ivMs)
+}
+
+// offsetForTime returns the view offset that puts t at the right edge of bars.
+func offsetForTime(bars []market.Bar, t int64, n int, ivMs int64, continuous bool) float32 {
+	if n == 0 || ivMs <= 0 {
+		return 0
+	}
+	if continuous {
+		if tm := newTimeMap(bars, ivMs); tm != nil {
+			return float32(float64(t-tm.originT)/float64(ivMs) - float64(tm.slots[n-1]))
+		}
+	}
+	return indexAt(bars, t, ivMs) - float32(n-1)
+}
+
 // view is where the chart looks: how many DIPs a bar takes and how far, in
 // bars, the newest bar sits from the right edge. Counting from the newest bar
-// keeps the view still as older pages arrive in front.
+// keeps the view still as older pages arrive in front. When tm is set, the
+// horizontal unit is the continuous interval slot instead of the bar ordinal.
 type view struct {
 	spacing float32
 	offset  float32
+	tm      *timeMap
 }
 
 func defaultView() view { return view{spacing: 8, offset: 6} }
 
-// right is the index of the bar at the right edge, fractional.
-func (v view) right(n int) float32 { return float32(n-1) + v.offset }
+func (v view) hasTime(n int) bool {
+	return v.tm != nil && v.tm.ivMs > 0 && n > 0 && len(v.tm.slots) == n
+}
+
+// baseRight is the continuous slot of the newest bar, or its ordinal when no
+// time map is attached.
+func (v view) baseRight(n int) float32 {
+	if v.hasTime(n) {
+		return v.tm.slots[n-1]
+	}
+	return float32(n - 1)
+}
+
+// slotLen is how many interval slots the loaded series spans, gaps included.
+func (v view) slotLen(n int) float32 {
+	return v.baseRight(n) + 1
+}
+
+// right is the slot at the right edge, fractional.
+func (v view) right(n int) float32 { return v.baseRight(n) + v.offset }
+
+// slotAt converts a bar index to its continuous slot.
+func (v view) slotAt(i, n int) float32 {
+	if v.hasTime(n) && i >= 0 && i < n {
+		return v.tm.slots[i]
+	}
+	return float32(i)
+}
 
 // x is the center of bar i in a plot w wide.
-func (v view) x(i int, w float32, n int) float32 { return v.xf(float32(i), w, n) }
+func (v view) x(i int, w float32, n int) float32 { return v.xf(v.slotAt(i, n), w, n) }
 
-// xf is x for a fractional bar.
+// xf is x for a fractional slot.
 func (v view) xf(i, w float32, n int) float32 {
 	return w - (v.right(n)-i)*v.spacing - v.spacing/2
 }
 
-// index is the bar at x, fractional: the inverse of x.
+// index is the slot at x, fractional: the inverse of x.
 func (v view) index(x, w float32, n int) float32 {
 	return v.right(n) - (w-v.spacing/2-x)/v.spacing
 }
 
-// span is the first and last bar in sight, inclusive; to < from when none is.
+// span is the first and last loaded bar in sight, inclusive; to < from when
+// none is. With a time map, the search uses continuous slots so gaps consume
+// their real width while the returned indices still address bars.
 func (v view) span(w float32, n int) (from, to int) {
-	from = max(int(math.Floor(float64(v.index(0, w, n)))), 0)
-	to = min(int(math.Ceil(float64(v.index(w, w, n)))), n-1)
+	left := float64(v.index(0, w, n)) - 0.5
+	right := float64(v.index(w, w, n)) + 0.5
+	if v.hasTime(n) {
+		slots := v.tm.slots
+		from = sort.Search(n, func(i int) bool { return float64(slots[i]) >= left })
+		to = sort.Search(n, func(i int) bool { return float64(slots[i]) > right }) - 1
+		if from >= n {
+			from = n - 1
+		}
+		if to < 0 {
+			to = 0
+		}
+		return from, to
+	}
+	from = max(int(math.Floor(left)), 0)
+	to = min(int(math.Ceil(right)), n-1)
 	return from, to
 }
 
@@ -214,7 +340,7 @@ func (v *view) zoom(f, x, w float32, n int, widest float32) {
 	rightMargin := (v.offset + 0.5) * v.spacing
 	at := v.index(x, w, n)
 	v.spacing = min(max(v.spacing*f, minSpacing), widest)
-	v.offset = at + (w-v.spacing/2-x)/v.spacing - float32(n-1)
+	v.offset = at + (w-v.spacing/2-x)/v.spacing - v.baseRight(n)
 	if f < 1 && rightMargin >= 0 {
 		v.offset = min(v.offset, max(rightMargin, w*0.18)/v.spacing-0.5)
 	}
@@ -224,7 +350,8 @@ func (v *view) zoom(f, x, w float32, n int, widest float32) {
 // and each bar at most widest DIPs wide.
 func (v *view) clamp(w float32, n int, widest float32) {
 	v.spacing = min(max(v.spacing, minSpacing), widest)
-	lo, hi := float32(keepBars-n), w/v.spacing-keepBars
+	slots := v.slotLen(n)
+	lo, hi := float32(keepBars)-slots, w/v.spacing-float32(keepBars)
 	v.offset = min(max(v.offset, lo), max(hi, lo))
 }
 
@@ -238,8 +365,9 @@ func (v *view) lock(w float32, n int, right float32, start bool) {
 		v.offset = min(v.offset, right)
 		return
 	}
-	v.spacing = max(v.spacing, min(w/(float32(n)+right), defaultView().spacing))
-	v.offset = max(min(v.offset, right), w/v.spacing-float32(n))
+	slots := v.slotLen(n)
+	v.spacing = max(v.spacing, min(w/(slots+right), defaultView().spacing))
+	v.offset = max(min(v.offset, right), w/v.spacing-slots)
 }
 
 // A glide eases a mouse wheel's notches in: the zoom still to come, as its
@@ -578,6 +706,62 @@ func appendTimeTicks(out []tick, bars []market.Bar, from, to int, ivMs int64, sp
 	return out
 }
 
+// timeTicksSlots produces time ticks directly from the calendar over visible
+// continuous slots [from, to], including gaps and future time past the last
+// loaded bar. Tick.i is the continuous slot, so callers draw it with xf.
+func timeTicksSlots(bars []market.Bar, from, to float32, ivMs int64, spacing float32, loc *time.Location, clock12 bool) []tick {
+	if len(bars) == 0 || ivMs <= 0 || to < from {
+		return nil
+	}
+	iv := ivMs / 1000
+	step := labelSteps[len(labelSteps)-1]
+	for _, s := range labelSteps {
+		if s.approx >= iv && float32(s.approx)/float32(iv)*spacing >= minLabelGap {
+			step = s
+			break
+		}
+	}
+	origin := bars[0].T
+	first := max(int(math.Ceil(float64(from))), 1)
+	last := int(math.Floor(float64(to)))
+	var out []tick
+	for k := first; k <= last; k++ {
+		a := time.UnixMilli(origin + int64(k-1)*ivMs).In(loc)
+		b := time.UnixMilli(origin + int64(k)*ivMs).In(loc)
+		if step.bucket(a) == step.bucket(b) {
+			continue
+		}
+		var t tick
+		t.i = k
+		switch {
+		case a.Year() != b.Year():
+			t.level, t.text = 4, strconv.Itoa(b.Year())
+		case a.Month() != b.Month():
+			t.level, t.text = 3, monthText(b.Month())
+		case a.YearDay() != b.YearDay():
+			t.level, t.text = 2, lang.F("%d日", b.Day())
+		default:
+			t.level = 1
+			if step.approx < 60 {
+				t.text = clockSecondsText(b, clock12)
+			} else if clock12 {
+				t.text = clockText(b, true)
+			} else {
+				i := 5 * (b.Hour()*60 + b.Minute())
+				t.text = minuteLabels[i : i+5]
+			}
+		}
+		if n := len(out); n > 0 && float32(k-out[n-1].i)*spacing < minLabelGap {
+			if t.level > out[n-1].level {
+				out[n-1] = t
+			}
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // All 24-hour clock labels share one immutable string (7,200 bytes).
 var minuteLabels = func() string {
 	var labels strings.Builder
@@ -626,6 +810,31 @@ func appendDayBreaks(out []dayBreak, bars []market.Bar, from, to int, ivMs int64
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// dayBreaksSlots finds day starts over continuous visible slots, including
+// data gaps and future margin. dayBreak.i is the continuous slot.
+func dayBreaksSlots(bars []market.Bar, from, to float32, ivMs int64, dayOf func(int64) int64) []dayBreak {
+	if len(bars) == 0 || ivMs <= 0 || to < from {
+		return nil
+	}
+	origin := bars[0].T
+	first := max(int(math.Ceil(float64(from))), 1)
+	last := int(math.Floor(float64(to)))
+	var out []dayBreak
+	for k := first; k <= last; k++ {
+		prevT := origin + int64(k-1)*ivMs
+		t := origin + int64(k)*ivMs
+		if dayOf(prevT) == dayOf(t) {
+			continue
+		}
+		if m := dayOf(t); m > prevT && m < t {
+			out = append(out, dayBreak{k - 1, float32(m-prevT) / float32(ivMs)})
+		} else {
+			out = append(out, dayBreak{k, 0})
+		}
 	}
 	return out
 }

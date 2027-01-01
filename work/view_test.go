@@ -211,7 +211,7 @@ func TestChartPinchPriceAxis(t *testing.T) {
 	y := a.plotH * 0.4
 	tt.Pinch(testPoint(chartLeft(a)+a.plotW+30, chartTop(a)+y), 2)
 	tt.Frame()
-	if a.view != before || !a.scale.manual || math.Abs((a.scale.hi-a.scale.lo)/(shown.hi-shown.lo)-0.5) > 1e-6 {
+	if a.view.spacing != before.spacing || a.view.offset != before.offset || !a.scale.manual || math.Abs((a.scale.hi-a.scale.lo)/(shown.hi-shown.lo)-0.5) > 1e-6 {
 		t.Fatalf("pinch on price axis: view %+v, scale %+v from %+v", a.view, a.scale, shown)
 	}
 	if got, want := a.scale.at(y, a.axis), shown.at(y, a.axis); math.Abs(got-want) > 1e-6*math.Abs(want) {
@@ -484,7 +484,7 @@ func TestWheelGlides(t *testing.T) {
 			if grow && s < prev || !grow && s > prev {
 				t.Fatalf("step %d went back: %.4f after %.4f", steps, s, prev)
 			}
-			if two.view != one.view {
+			if two.view.spacing != one.view.spacing || two.view.offset != one.view.offset {
 				t.Fatalf("step %d: the synced chart at %+v, this one %+v", steps, two.view, one.view)
 			}
 			prev = s
@@ -541,12 +541,12 @@ func TestChartPinch(t *testing.T) {
 	}
 	before := one.view
 	pinch(1.5)
-	if one.view != before {
+	if one.view.spacing != before.spacing || one.view.offset != before.offset {
 		t.Errorf("time sync off: first chart moved from %+v to %+v", before, one.view)
 	}
 	a.set.Sync.Time = true
 	pinch(0.8)
-	if one.view != two.view {
+	if one.view.spacing != two.view.spacing || one.view.offset != two.view.offset {
 		t.Errorf("time sync on: first chart at %+v, want %+v", one.view, two.view)
 	}
 }
@@ -570,7 +570,7 @@ func TestWheelGlideStops(t *testing.T) {
 		t.Helper()
 		v := a.view
 		tt.Advance(300 * time.Millisecond)
-		if a.glide.moving() || a.view != v {
+		if a.glide.moving() || a.view.spacing != v.spacing || a.view.offset != v.offset {
 			t.Fatalf("%s: glide %+v, view %+v after %+v", what, a.glide, a.view, v)
 		}
 	}

@@ -114,6 +114,13 @@ type cell struct {
 	// across per-bar draw loops and legend readouts within a frame.
 	dispCache displayBarCache
 
+	// Continuous wall-clock horizontal axis for the displayed bars.
+	timeCacheGen  int
+	timeCacheN    int
+	timeCacheIv   int64
+	timeCacheFirst, timeCacheLast market.Bar
+	timeSlots     *timeMap
+
 	// The footprint chart's trades, while it shows one or an order flow
 	// kind; the paired market's flow, while the spot against perpetual
 	// kind is shown.

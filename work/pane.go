@@ -880,6 +880,15 @@ func (a *application) hoverSlot(x float32) (int, int64) {
 	n := len(bars)
 	v := a.view
 	a.clampView(&v, a.plotW, n)
-	slot := int(math.Round(float64(v.index(x, a.plotW, n))))
+	at := float64(v.index(x, a.plotW, n))
+	if v.hasTime(n) {
+		t := v.tm.timeAtSlot(float32(at))
+		i, ok := barAt(bars, t, v.tm.ivMs)
+		if !ok && t >= bars[n-1].T {
+			i = n - 1
+		}
+		return i, t
+	}
+	slot := int(math.Round(at))
 	return slot, timeAt(bars, float32(slot), a.intervalMs())
 }
